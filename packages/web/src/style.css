@@ -318,6 +318,43 @@ th {
   padding: 4px 8px;
 }
 
+dialog {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  padding: 20px;
+}
+
+dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+dialog h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+form.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 4px;
+}
+
+form.pair p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.aaps-last {
+  margin: 4px 0 8px;
+  font-size: 0.9rem;
+}
+
 h3.group {
   margin: 16px 0 8px;
   font-size: 0.95rem;

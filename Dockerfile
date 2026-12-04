@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/model/package.json packages/model/
 COPY packages/cli/package.json packages/cli/
+COPY packages/clientcontrol/package.json packages/clientcontrol/
 COPY packages/server/package.json packages/server/
 COPY packages/web/package.json packages/web/
 RUN npm ci --no-audit --no-fund
@@ -22,6 +23,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/model/package.json packages/model/
 COPY packages/cli/package.json packages/cli/
+COPY packages/clientcontrol/package.json packages/clientcontrol/
 COPY packages/server/package.json packages/server/
 COPY packages/web/package.json packages/web/
 RUN npm ci --omit=dev --no-audit --no-fund
@@ -42,6 +44,8 @@ COPY --from=deps /app/package.json ./
 COPY --from=deps /app/node_modules node_modules
 COPY --from=build /app/packages/model/package.json packages/model/
 COPY --from=build /app/packages/model/dist packages/model/dist
+COPY --from=build /app/packages/clientcontrol/package.json packages/clientcontrol/
+COPY --from=build /app/packages/clientcontrol/dist packages/clientcontrol/dist
 COPY --from=build /app/packages/server/package.json packages/server/
 COPY --from=build /app/packages/server/dist packages/server/dist
 COPY --from=build /app/packages/web/dist packages/web/dist

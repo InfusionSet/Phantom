@@ -7,10 +7,11 @@
   "type": "module",
   "main": "./dist/main.js",
   "scripts": {
-    "dev": "tsc -b ../model && tsx watch src/main.ts"
+    "dev": "tsc -b ../model ../clientcontrol && tsx watch src/main.ts"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
+    "@phantom/clientcontrol": "*",
     "@phantom/model": "*",
     "fastify": "^5.12.8"
   }

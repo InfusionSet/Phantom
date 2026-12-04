@@ -23,5 +23,6 @@
   <Config Name="Web UI port" Target="8080" Default="8080" Mode="tcp" Description="Port for Phantom's web page and REST API." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
   <Config Name="Config folder" Target="/config" Default="/mnt/user/appdata/phantom" Mode="rw" Description="Where Phantom keeps its state." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/phantom</Config>
   <Config Name="Nightscout URL" Target="NIGHTSCOUT_URL" Default="" Mode="" Description="Your Nightscout site, e.g. https://ns.example.com" Type="Variable" Display="always" Required="true" Mask="false"/>
-  <Config Name="Nightscout token" Target="NIGHTSCOUT_TOKEN" Default="" Mode="" Description="A Nightscout access token (Admin Tools): a subject whose role has api:entries:create, api:treatments:create and *:*:read." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Nightscout token" Target="NIGHTSCOUT_TOKEN" Default="" Mode="" Description="A Nightscout access token (Admin Tools): a subject whose role has api:entries:create, api:treatments:create and *:*:read; for pairing with AndroidAPS also api:settings:create, api:settings:update and api:settings:admin." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Password" Target="PHANTOM_PASSWORD" Default="" Mode="" Description="Locks the web page and the API. Needed before Phantom will ask AndroidAPS to deliver insulin." Type="Variable" Display="always" Required="false" Mask="true"/>
 </Container>

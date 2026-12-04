@@ -2,7 +2,10 @@ import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { MODEL_VERSION } from '@phantom/model';
+import { AapsError, type AapsService } from './aaps.js';
+import { registerAapsRoutes } from './aaps-routes.js';
 import { ACTIONS, ActionError } from './actions.js';
+import { registerAuth } from './auth.js';
 import { describeConfig, type Config } from './config.js';
 import type { Engine } from './engine.js';
 import type { StoredDoc } from './nightscout.js';
@@ -66,13 +69,17 @@ export function summarizeDeviceStatus(d: StoredDoc): Record<string, unknown> {
 export async function buildApp(
   config: Config,
   engine: Engine,
-  opts: { logger?: boolean } = {},
+  opts: { logger?: boolean; aaps?: AapsService } = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? true });
+  registerAuth(app, config.password);
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof ActionError || err instanceof SettingsError) {
       return reply.code(400).send({ error: err.message });
+    }
+    if (err instanceof AapsError) {
+      return reply.code(err.status).send({ error: err.message });
     }
     const status = (err as { statusCode?: number }).statusCode;
     if (status !== undefined && status >= 400 && status < 500) {
@@ -175,6 +182,7 @@ export async function buildApp(
   });
 
   registerPatientRoutes(app, engine);
+  if (opts.aaps !== undefined) registerAapsRoutes(app, opts.aaps);
 
   if (existsSync(config.webDir)) {
     await app.register(fastifyStatic, { root: config.webDir });

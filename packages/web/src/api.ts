@@ -183,7 +183,10 @@ export interface ActionSpec {
   announced: boolean;
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** The server wants its password (PHANTOM_PASSWORD). */
+export class AuthNeeded extends Error {}
+
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method };
   if (body !== undefined) {
     init.headers = { 'content-type': 'application/json' };
@@ -194,6 +197,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = (text === '' ? undefined : JSON.parse(text)) as unknown;
   if (!res.ok) {
     const msg = (data as { error?: string } | undefined)?.error ?? `HTTP ${res.status}`;
+    if (res.status === 401) throw new AuthNeeded(msg);
     throw new Error(msg);
   }
   return data as T;

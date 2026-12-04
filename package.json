@@ -9,13 +9,14 @@
   },
   "workspaces": [
     "packages/model",
+    "packages/clientcontrol",
     "packages/cli",
     "packages/server",
     "packages/web"
   ],
   "scripts": {
-    "build": "tsc -b packages/model packages/server packages/cli && npm run build -w @phantom/web",
-    "typecheck": "tsc -b packages/model packages/server packages/cli && tsc -p packages/web --noEmit",
+    "build": "tsc -b packages/model packages/clientcontrol packages/server packages/cli && npm run build -w @phantom/web",
+    "typecheck": "tsc -b packages/model packages/clientcontrol packages/server packages/cli && tsc -p packages/web --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -25,7 +26,7 @@
     "dev:server": "npm run dev -w @phantom/server",
     "dev:web": "npm run dev -w @phantom/web",
     "start": "node packages/server/dist/main.js",
-    "clean": "tsc -b --clean packages/model packages/server packages/cli && rm -rf packages/web/dist"
+    "clean": "tsc -b --clean packages/model packages/clientcontrol packages/server packages/cli && rm -rf packages/web/dist"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

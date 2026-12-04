@@ -1,0 +1,19 @@
+{
+  "name": "@phantom/clientcontrol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Phantom's own implementation of AndroidAPS's client-control protocol: PIN pairing, key exchange and signed commands over Nightscout settings documents",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}
