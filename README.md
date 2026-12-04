@@ -3,4 +3,88 @@
 A simulated type-1 diabetic patient, for bench-testing open-source automated insulin delivery
 (AndroidAPS first, later Loop and Trio) without a person on the other end.
 
-Work in progress. MIT licence.
+Phantom runs as one Docker container with a small web page. It talks to the loop through
+[Nightscout](https://nightscout.github.io/): Phantom uploads simulated CGM readings, the loop
+(set to use Nightscout as its BG source) reacts, and Phantom reads back what the loop did and
+applies it to the simulated body. From the web page, or its REST API, you add meals, exercise,
+stress, illness, site problems and other disturbances, including carbs the loop never hears about.
+
+> **Bench testing only.** Phantom is not a medical device. Never use it, or anything it shows, to
+> make treatment decisions for a person, and never point a loop that doses a real person at a
+> Nightscout site that Phantom writes to.
+
+**Status:** early. The container, web page, Nightscout client and build pipeline are in place;
+the patient model is being written now.
+
+## Run it
+
+You need a Nightscout site you control, and an access token for it (Nightscout Admin Tools) or
+its `API_SECRET`.
+
+### Docker
+
+```sh
+docker run -d --name phantom \
+  -p 8080:8080 \
+  -e NIGHTSCOUT_URL=https://your-nightscout.example.com \
+  -e NIGHTSCOUT_TOKEN=your-token \
+  -e TZ=Europe/London \
+  -v /path/to/phantom-config:/config \
+  ghcr.io/infusionset/phantom:latest
+```
+
+Then open `http://<that machine>:8080`.
+
+### Docker Compose
+
+Copy [`.env.example`](.env.example) to `.env`, fill it in, then:
+
+```sh
+docker compose up -d
+```
+
+### Unraid
+
+In Unraid's Docker tab, add a container from the template URL
+`https://raw.githubusercontent.com/InfusionSet/Phantom/main/unraid/phantom.xml`, fill in your
+Nightscout URL and token, and apply. State goes to `/mnt/user/appdata/phantom`. Unraid passes its
+own time zone to the container.
+
+### Settings
+
+| Variable                | Default   | What it is                                                                   |
+| ----------------------- | --------- | ---------------------------------------------------------------------------- |
+| `NIGHTSCOUT_URL`        | (none)    | Your Nightscout site. Without it Phantom runs on its own and uploads nothing. |
+| `NIGHTSCOUT_TOKEN`      | (none)    | A Nightscout access token.                                                   |
+| `NIGHTSCOUT_API_SECRET` | (none)    | The site's API_SECRET, if you don't use a token.                             |
+| `TZ`                    | `UTC`     | The patient's time zone, e.g. `Europe/London`.                               |
+| `PORT`                  | `8080`    | Port for the web page and REST API inside the container.                     |
+| `DATA_DIR`              | `/config` | Where state is kept. Mount a volume here.                                    |
+
+The container runs as a non-root user (uid 1000 by default; the Unraid template uses 99:100).
+The `/config` folder must be writable by that user.
+
+## Develop
+
+Node 26 (see [`.nvmrc`](.nvmrc)) with npm workspaces:
+
+| Package           | What it is                                                                      |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `packages/model`  | The patient's physiology. Pure TypeScript: no clock, no network, no files.      |
+| `packages/server` | Fastify server: Nightscout client, scheduler, REST API, storage under `/config`. |
+| `packages/web`    | The web page (Vite, plain TypeScript, uPlot chart).                             |
+
+```sh
+npm ci
+npm run check        # lint, format check, typecheck, tests, build
+npm run dev:server   # API on :8080 (set DATA_DIR to a local folder)
+npm run dev:web      # web page on Vite's port, proxying /api to :8080
+docker build -t phantom .
+```
+
+GitHub Actions runs the same checks and a container smoke test on every pull request, and
+publishes `ghcr.io/infusionset/phantom` (amd64 and arm64) from `main`.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Phantom contains no code copied from other projects.

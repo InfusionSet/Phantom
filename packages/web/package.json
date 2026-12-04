@@ -1,0 +1,16 @@
+{
+  "name": "@phantom/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Phantom's browser UI",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "uplot": "^1.6.32",
+    "vite": "^8.4.1"
+  }
+}

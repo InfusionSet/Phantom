@@ -1,0 +1,40 @@
+{
+  "name": "phantom",
+  "private": true,
+  "description": "A simulated type-1 diabetic patient for bench-testing AndroidAPS, Loop and Trio through Nightscout",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/model",
+    "packages/server",
+    "packages/web"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/model packages/server && npm run build -w @phantom/web",
+    "typecheck": "tsc -b packages/model packages/server && tsc -p packages/web --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:server": "npm run dev -w @phantom/server",
+    "dev:web": "npm run dev -w @phantom/web",
+    "start": "node packages/server/dist/main.js",
+    "clean": "tsc -b --clean packages/model packages/server && rm -rf packages/web/dist"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
