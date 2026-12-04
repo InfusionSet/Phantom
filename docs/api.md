@@ -6,6 +6,13 @@ something wrong with the request, 500 for a fault in Phantom.
 
 Times are milliseconds since 1970 (UTC), like Nightscout's `date` field. Glucose is in mg/dL.
 
+**The password.** With `PHANTOM_PASSWORD` set, every call except `/api/health`, `/api/auth`,
+`/api/login` and `/api/logout` answers 401 without it. Scripts send it as a bearer token
+(`Authorization: Bearer <password>`). The page asks for it once: `POST /api/login` with
+`{"password": "…"}` sets a session cookie, `POST /api/logout` clears it, and `GET /api/auth` says
+whether a password is needed and whether this request has it. Without a password everything works
+for whoever reaches the port, except the commands that make AndroidAPS deliver insulin.
+
 ## Status
 
 | Call | What it does |
@@ -238,3 +245,60 @@ short-lived JWT at `/api/v2/authorization/request/{token}` and renews it before 
   `OpenAPS Offline` record says the pump is disconnected or suspended; every bolus once (by its
   `pumpId`), and an extended bolus spread over its length. Phantom's own records are ignored.
 - **The profile** is the newest document in the `profile` collection, read again whenever it changes.
+
+## AndroidAPS
+
+Commands into AndroidAPS go one of two ways, chosen by `via` on each call:
+
+- `record`: a Nightscout treatment written with Phantom's token. AndroidAPS takes it only with its
+  "allow client control" switch off and the matching accept switch on (carbs, temp targets,
+  profile switches, running mode, therapy events). Records carry `app: "phantom"`.
+- `signed`: AndroidAPS's own client control ([aaps-client-control.md](aaps-client-control.md)),
+  once paired. AndroidAPS works out and caps the dose on the phone, and answers in signed
+  acknowledgements.
+- `auto` (the default): signed when paired, a record otherwise.
+
+A signed command is two steps: AndroidAPS prepares it and answers with a preview (the lines its own
+confirmation screen would show), then Phantom commits the preview. The answer carries both:
+
+```json
+{
+  "ok": true,
+  "via": "signed",
+  "message": "temp target 150 mg/dL for 30 min: AndroidAPS accepted it",
+  "prepare": { "counter": 4, "type": "batch_prepare", "status": "Ok", "acks": [ … ] },
+  "preview": { "bolusId": 1796400000000, "lines": [{ "role": "NORMAL", "text": "…" }] },
+  "commit": { "counter": 5, "type": "bolus_commit", "status": "Ok", "acks": [ … ] }
+}
+```
+
+`ok: false` with a `reason` in `prepare` or `commit` is AndroidAPS saying no: `NotAllowedForRole`
+(the role chosen on the phone does not allow it), `ControlDisabled` ("allow client control" is
+off), `NoPendingBolus` (the preview was already committed or ran out), `BolusComputeFailed` (no
+glucose, no profile…), `Expired`, or `NoReply` when no answer came in time. A record is answered
+with the treatment written.
+
+| Call | What it does |
+| --- | --- |
+| `GET /api/aaps` | The way commands go now, the pairing (role, name, whether the key exchange is done), whether delivery is armed, the last command and its answer, and what is missing. |
+| `POST /api/aaps/pair` | Body `{"pin": "12345678"}`, or `{"setupCode": "<the setup code's JSON text>"}`. Pairs, finishes the key exchange and pings; takes a few seconds. |
+| `POST /api/aaps/unpair` | Forgets the pairing (remove the client on the phone too). |
+| `POST /api/aaps/ping` | Checks the paired link. |
+| `POST /api/aaps/control/arm?minutes=30` | Allows the commands that deliver insulin for up to 240 minutes. Needs `PHANTOM_PASSWORD`. |
+| `POST /api/aaps/control/disarm` | Ends that now. |
+| `POST /api/aaps/carbs?grams=20&at=0&minutes=0` | Carbs entered in AndroidAPS without the patient eating them; `at` minutes from now, spread over `minutes`. |
+| `POST /api/aaps/temp-target?target=140&minutes=60&reason=Activity` | A temp target (`reason` is `Custom`, `Activity`, `Eating Soon` or `Hypo`). |
+| `POST /api/aaps/temp-target/cancel` | Ends it. |
+| `POST /api/aaps/profile-switch?name=&percent=100&minutes=0` | A profile switch; `name` empty means the profile in use (signed only; a record needs the name). `minutes=0` is until the next switch. |
+| `POST /api/aaps/loop-mode?mode=closed&minutes=0` | `closed`, `open`, `lgs` (low-glucose suspend), `suspended` or `disconnected` (the pump disconnected). |
+| `POST /api/aaps/therapy-event` | Body: for a record, the treatment's fields with `eventType`; signed, `teType` (AndroidAPS's name, such as `NOTE`), `notes`, `duration`. |
+| `POST /api/aaps/treatment` | Any Nightscout treatment, body as given; record only. |
+| `POST /api/aaps/bolus?units=1&preview=false` | AndroidAPS delivers a bolus. Signed only; needs arming unless `preview=true`. |
+| `POST /api/aaps/wizard?carbs=40&bg=140&percent=100&preview=false` | AndroidAPS's bolus wizard on its own glucose, carbs and insulin on board; `useBg`, `useCob`, `useIob`, `useTt`, `useTrend` switch its parts. Signed only; needs arming unless `preview=true`. |
+| `POST /api/aaps/temp-basal?rate=0.5&minutes=30` | A temp basal in U/h. Signed only; needs arming. |
+| `POST /api/aaps/temp-basal/cancel` | Ends it. Signed only. |
+| `POST /api/aaps/bolus/stop` | Stops a bolus being delivered. Signed only; no answer comes back. |
+| `POST /api/aaps/alarm/dismiss` | Clears AndroidAPS's bolus-failed alarm. Signed only; no answer comes back. |
+
+409 means the command cannot go now: not paired for a signed-only command, delivery not armed, no
+password, or no Nightscout. 502 means Nightscout itself failed.

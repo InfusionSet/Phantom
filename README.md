@@ -61,12 +61,32 @@ own time zone to the container.
 | ----------------------- | --------- | ---------------------------------------------------------------------------- |
 | `NIGHTSCOUT_URL`        | (none)    | Your Nightscout site. Without it Phantom runs on its own and uploads nothing. |
 | `NIGHTSCOUT_TOKEN`      | (none)    | A Nightscout access token. Required with `NIGHTSCOUT_URL`.                 |
+| `PHANTOM_PASSWORD`      | (none)    | Locks the web page and the API. Without it anyone who reaches the port can use them, and commands that make AndroidAPS deliver insulin stay off. |
 | `TZ`                    | `UTC`     | The patient's time zone, e.g. `Europe/London`.                               |
 | `PORT`                  | `8080`    | Port for the web page and REST API inside the container.                     |
 | `DATA_DIR`              | `/config` | Where state is kept. Mount a volume here.                                    |
 
 The container runs as a non-root user (uid 1000 by default; the Unraid template uses 99:100).
 The `/config` folder must be writable by that user.
+
+## Commands into AndroidAPS
+
+Phantom can tell AndroidAPS things the patient did (carbs, a temp target, a loop mode, a therapy
+event) in one of two ways:
+
+- **As Nightscout records.** AndroidAPS takes them only when its "allow client control" switch is
+  off and the matching "accept … from Nightscout" switch is on.
+- **Signed, through AndroidAPS's own client control**, the way its AAPSClient app does. On the
+  AndroidAPS phone: Authorized clients, add a client, pick a role (Caregiver for a bench) and the
+  PIN method, then type the PIN on Phantom's page within 2 minutes. Paired, Phantom can also have
+  AndroidAPS deliver a bolus or set a temp basal.
+
+Commands that make AndroidAPS deliver insulin need `PHANTOM_PASSWORD` set and delivery armed for a
+time (a button on the page, or `POST /api/aaps/control/arm`). Use a bench phone with the virtual
+pump: Phantom is a test tool and its patient is not a person.
+
+How the protocol works is in [docs/aaps-client-control.md](docs/aaps-client-control.md); the
+routes are in [docs/api.md](docs/api.md#androidaps).
 
 ## Develop
 
@@ -75,6 +95,7 @@ Node 26 (see [`.nvmrc`](.nvmrc)) with npm workspaces:
 | Package           | What it is                                                                      |
 | ----------------- | ------------------------------------------------------------------------------- |
 | `packages/model`  | The patient: physiology, the body's own variability (drift and disturbances), the sensor, the seeded random generator. Pure TypeScript: no clock, no network, no files. |
+| `packages/clientcontrol` | Our own implementation of AndroidAPS's client-control protocol (pairing by PIN, signed commands), on Node's built-in crypto. See [docs/aaps-client-control.md](docs/aaps-client-control.md). |
 | `packages/server` | Fastify server: Nightscout client, scheduler, REST API, storage under `/config`. |
 | `packages/web`    | The web page (Vite, plain TypeScript, uPlot chart).                             |
 | `packages/cli`    | `phantom-sim`: run a patient script with no server and write the run as CSV.    |

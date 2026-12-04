@@ -19,6 +19,11 @@ export interface Config {
   webDir: string;
   /** Time zone name for the patient's day, e.g. Europe/London. `TZ`, default UTC. */
   timeZone: string;
+  /**
+   * Protects the UI and the API. `PHANTOM_PASSWORD`. Unset: open to whoever reaches the port, and
+   * commands that make AndroidAPS deliver insulin stay off.
+   */
+  password: string | undefined;
 }
 
 export class ConfigError extends Error {}
@@ -77,6 +82,7 @@ export function loadConfig(env: Env, defaultWebDir: string): Config {
     dataDir: path.resolve(nonEmpty(env['DATA_DIR']) ?? '/config'),
     webDir: path.resolve(nonEmpty(env['WEB_DIR']) ?? defaultWebDir),
     timeZone,
+    password: nonEmpty(env['PHANTOM_PASSWORD']),
   };
 }
 
@@ -89,5 +95,6 @@ export function describeConfig(c: Config): Record<string, unknown> {
     nightscoutToken: c.nightscoutToken === undefined ? 'unset' : 'set',
     dataDir: c.dataDir,
     timeZone: c.timeZone,
+    password: c.password === undefined ? 'unset' : 'set',
   };
 }

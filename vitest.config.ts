@@ -5,6 +5,9 @@ export default defineConfig({
   resolve: {
     alias: {
       '@phantom/model': fileURLToPath(new URL('./packages/model/src/index.ts', import.meta.url)),
+      '@phantom/clientcontrol': fileURLToPath(
+        new URL('./packages/clientcontrol/src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {

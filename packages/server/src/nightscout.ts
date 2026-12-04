@@ -211,6 +211,32 @@ export class NightscoutClient {
     });
   }
 
+  /** Creates or overwrites the settings document with this identifier. */
+  async putSetting(identifier: string, doc: Record<string, unknown>): Promise<void> {
+    await this.request('PUT', `/settings/${encodeURIComponent(identifier)}`, {
+      body: { ...doc, identifier },
+    });
+  }
+
+  /** A settings document; undefined when there is none, or it was deleted. */
+  async getSetting(identifier: string): Promise<StoredDoc | undefined> {
+    try {
+      const doc = await this.request<StoredDoc | null>(
+        'GET',
+        `/settings/${encodeURIComponent(identifier)}`,
+      );
+      return doc ?? undefined;
+    } catch (e) {
+      if (e instanceof NightscoutError && (e.status === 404 || e.status === 410)) return undefined;
+      throw e;
+    }
+  }
+
+  /** Up to `limit` settings documents. Listing them needs `api:settings:admin`. */
+  listSettings(limit = 500): Promise<StoredDoc[]> {
+    return this.search('settings', { limit });
+  }
+
   /** The newest profile document (the one AndroidAPS or the user stored last). */
   async latestProfile(): Promise<StoredDoc | undefined> {
     const docs = await this.search('profile', { sort$desc: 'date', limit: 1 });

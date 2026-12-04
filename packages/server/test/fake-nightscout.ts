@@ -47,6 +47,27 @@ export class FakeNightscout {
     return stored;
   }
 
+  /** Called after every create or update, as Nightscout's websocket announces them. */
+  listeners: ((collection: string, identifier: string, doc: Record<string, unknown>) => void)[] =
+    [];
+
+  /** Creates or replaces the document with this identifier (API v3 PUT). */
+  upsert(collection: string, identifier: string, doc: Record<string, unknown>): FakeDoc {
+    const t = this.tick();
+    const docs = this.docs(collection);
+    const i = docs.findIndex((x) => x.identifier === identifier);
+    const stored: FakeDoc = {
+      ...doc,
+      identifier,
+      srvModified: t,
+      srvCreated: i >= 0 ? (docs[i]?.srvCreated ?? t) : t,
+    };
+    if (i >= 0) docs[i] = stored;
+    else docs.push(stored);
+    for (const l of this.listeners) l(collection, identifier, stored);
+    return stored;
+  }
+
   remove(collection: string, identifier: string): void {
     const d = this.docs(collection).find((x) => x.identifier === identifier);
     if (d !== undefined) {
@@ -102,7 +123,13 @@ export class FakeNightscout {
           version: '15.0.0',
           apiVersion: '3.0.4',
           srvDate: this.clock,
-          apiPermissions: { entries: 'crud', treatments: 'crud', devicestatus: 'r', profile: 'r' },
+          apiPermissions: {
+            entries: 'crud',
+            treatments: 'crud',
+            devicestatus: 'r',
+            profile: 'r',
+            settings: 'crud',
+          },
         },
       });
     }
@@ -122,6 +149,16 @@ export class FakeNightscout {
         identifier: stored.identifier,
         lastModified: stored.srvModified,
       });
+    }
+    if (method === 'PUT' && second !== undefined && third === undefined) {
+      const id = decodeURIComponent(second);
+      this.upsert(collection, id, body as Record<string, unknown>);
+      return this.json(200, { status: 200 });
+    }
+    if (method === 'GET' && second !== undefined && second !== 'history' && third === undefined) {
+      const d = this.docs(collection).find((x) => x.identifier === decodeURIComponent(second));
+      if (d === undefined || d.isValid === false) return this.json(404, { status: 404 });
+      return this.json(200, { status: 200, result: d });
     }
     if (method === 'GET' && second === 'history' && third !== undefined) {
       const since = Number(third);

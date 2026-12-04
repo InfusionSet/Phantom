@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { AapsService } from './aaps.js';
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { Engine } from './engine.js';
@@ -37,7 +38,10 @@ const link = new NightscoutLink(client, store);
 const engine = new Engine(store, link, new PatientSimulation(config.timeZone), config.timeZone);
 await engine.load();
 
-const app = await buildApp(config, engine);
+const aaps = new AapsService(client, config.nightscoutUrl, store, config.password);
+await aaps.load();
+
+const app = await buildApp(config, engine, { aaps });
 
 const scheduler = new Scheduler(
   TICK_MS,

@@ -2,6 +2,7 @@ import 'uplot/dist/uPlot.min.css';
 import './style.css';
 import {
   api,
+  AuthNeeded,
   type ActionSpec,
   type History,
   type LinkStatus,
@@ -10,6 +11,7 @@ import {
   type Settings,
   type State,
 } from './api';
+import { AapsCard, askPassword } from './aaps';
 import { eventColor, GlucoseChart } from './chart';
 
 const REFRESH_MS = 30_000;
@@ -51,11 +53,16 @@ async function guarded(fn: () => Promise<unknown>): Promise<void> {
   try {
     await fn();
   } catch (e) {
+    if (e instanceof AuthNeeded) {
+      askPassword();
+      return;
+    }
     toast(e instanceof Error ? e.message : String(e), true);
   }
 }
 
 const chart = new GlucoseChart($('chart'));
+const aapsCard = new AapsCard($('aaps'), guarded, toast);
 
 function fixed(v: number, digits = 2): string {
   return String(Math.round(v * 10 ** digits) / 10 ** digits);
@@ -290,6 +297,7 @@ async function refresh(): Promise<void> {
   showState(state);
   showHistory(hist);
   if (state.patient !== null) await showInForce();
+  await aapsCard.refresh();
 }
 
 function actionCard(a: ActionSpec): HTMLElement {
