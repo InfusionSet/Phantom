@@ -7,7 +7,8 @@ told about), the sensor, and the curves and statistics an implementation is chec
 
 **Status:** spec, 2026-12-04. This is the model Phantom implements, all of it, in `packages/model`. The
 TypeScript is checked against the outputs of a reference implementation: a small Python research model with no
-dependencies, written alongside this spec. Every number in §4.3, §4.4, §5.3, §7.6 and §9 is that implementation's
+dependencies, written alongside this spec and kept in
+[research/reference-model/](../research/reference-model/README.md) (research tooling, not part of the app). Every number in §4.3, §4.4, §5.3, §7.6 and §9 is that implementation's
 output, and `packages/model/test/vectors/` holds its numbers for the tests. The app that runs this model is
 described in [design.md](design.md).
 

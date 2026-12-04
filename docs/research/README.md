@@ -15,7 +15,8 @@ own words. The spec and the protocol description are the documents to follow; th
 
 ## Saved outputs
 
-The output of the Python reference implementation the spec was written with. Its numbers are the ones in the spec,
+The output of the Python reference implementation the spec was written with
+([research/reference-model/](../../research/reference-model/README.md)). Its numbers are the ones in the spec,
 and `packages/model/test/vectors/` holds the subset the tests check.
 
 | File | What it is |

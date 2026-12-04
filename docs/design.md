@@ -31,7 +31,8 @@ REST control so that testing can be scripted, and that doubles as a way to send 
 - **All of it our own code.** AndroidAPS is read to learn how its client control works; the implementation is
   written fresh. No code is copied from AndroidAPS or from anyone else.
 - **TypeScript end to end:** the server on Node.js and the browser UI, one language for the whole repo. The Python
-  model the spec was worked out with is a research tool and not part of Phantom.
+  model the spec was worked out with is research tooling
+  ([research/reference-model/](../research/reference-model/README.md)), not part of the app.
 - **Licence: MIT** for the whole repo: code, docs and the model spec (§9.1).
 - **Without pairing:** commands are plain Nightscout records, which AndroidAPS takes when its accept switches are on.
 - **The name is Phantom:** the repo is `InfusionSet/Phantom` and the image `ghcr.io/infusionset/phantom`.
@@ -361,7 +362,7 @@ each needs from it:
 TypeScript throughout: the server on Node.js (the current long-term-support release) and the UI in the browser,
 in one repo with one toolchain (npm workspaces, one package per row below). Nightscout is itself a Node
 application, so its API conventions and its websocket are at home here. No Python and no second runtime in the
-image.
+image (the Python reference model in `research/` is a research tool, never built or shipped).
 
 | Package | Kind | Holds |
 |---|---|---|
@@ -676,7 +677,8 @@ All in `/config`:
 
 | Layer | Tests |
 |---|---|
-| `model` | **Deterministic test mode:** the validation table of [model §9.2](model.md#92-deterministic-test-mode-expected-curves) as golden vectors, to 0.5 mg/dL. The vectors are numbers, kept in Phantom as data files; they were produced by the Python reference implementation the spec was written with, which is not part of Phantom. Properties in that mode: basal alone stays flat; carbs absorbed equal carbs eaten times bioavailability; no state goes negative; more insulin never gives higher glucose. The fit reaches its targets for every preset. **Variability:** the random generator's check value; the same seed gives the same run and matches the golden vector for that seed (the random streams exactly, glucose to the tolerance above: the two languages' maths libraries can differ in the last digit); changing one source's setting leaves every other source's draws unchanged; over 28 simulated days and 5 seeds the statistics of [model §9.3](model.md#93-variability-the-statistics-to-meet) fall inside their bands (fasting glucose is not flat, night-to-night spread, coefficient of variation, rate of change); **drift and disturbances:** each disturbance by itself and each daily pattern by itself as in the tables of [model §7.6](model.md#76-the-bodys-own-variability) |
+| `model` | **Deterministic test mode:** the validation table of [model §9.2](model.md#92-deterministic-test-mode-expected-curves) as golden vectors, to 0.5 mg/dL. The vectors are numbers, kept in Phantom as data files; they were produced by the Python reference implementation the spec was written with
+([research/reference-model/](../research/reference-model/README.md)), which is not part of the app. Properties in that mode: basal alone stays flat; carbs absorbed equal carbs eaten times bioavailability; no state goes negative; more insulin never gives higher glucose. The fit reaches its targets for every preset. **Variability:** the random generator's check value; the same seed gives the same run and matches the golden vector for that seed (the random streams exactly, glucose to the tolerance above: the two languages' maths libraries can differ in the last digit); changing one source's setting leaves every other source's draws unchanged; over 28 simulated days and 5 seeds the statistics of [model §9.3](model.md#93-variability-the-statistics-to-meet) fall inside their bands (fasting glucose is not flat, night-to-night spread, coefficient of variation, rate of change); **drift and disturbances:** each disturbance by itself and each daily pattern by itself as in the tables of [model §7.6](model.md#76-the-bodys-own-variability) |
 | `engine` | replay equals the original run, random draws included; a late or deleted record changes only the future; basal rebuilt from record sequences (new temp basal, one shortened, overlap, a profile switch under a percentage temp basal, pump disconnected) |
 | `nightscout` | document mapping against documents captured from the bench Nightscout (what AAPS really uploads); the client against the compose file's Nightscout: create, de-duplicate, history paging, a deleted document, the real-site guard |
 | `clientcontrol` | known answers captured from the bench: documents the bench AAPS wrote to the bench Nightscout during a pairing whose PIN is known (the offer opens with the PIN, AAPS's signed answers verify with the derived secret); our own round trips (wrap and unwrap, sign and verify, key exchange between two instances); refusal of a stale counter, a bad signature and a timestamp outside the window. The proof that counts is pairing with the bench AAPS |
@@ -699,17 +701,20 @@ phone's AAPS has to be set up (BG source, Nightscout client, pairing), which is 
   packages/model/test/vectors/               golden vectors: numbers only, from the reference implementation
   docs/                                      the model spec, this design, the client-control protocol, the REST reference
   docs/research/                             the reading notes behind the spec and the protocol, and the reference's outputs
+  research/reference-model/                  the Python reference model and the script that writes the vectors
   Dockerfile  docker-compose.yml             the image and the service
   unraid/phantom.xml                         the Unraid Community Applications template
   .github/workflows/                         build, unit tests, golden-vector check, image build and push
   LICENSE                                    MIT
   ```
 
-- **No Python in Phantom.** The Python reference implementation is a research and calibration tool: it is where the
-  equations were tried, the constants fitted and the spec's numbers produced. Phantom's model is written in
-  TypeScript from the spec and checked against that tool's outputs, which travel as data files
-  (`packages/model/test/vectors/`, and the saved outputs in [research/](research/README.md)). From here on the
-  TypeScript model is the reference, and new numbers in the spec come from Phantom's own `cli`.
+- **No Python in the app.** The Python reference implementation
+  ([research/reference-model/](../research/reference-model/README.md)) is a research and calibration tool: it is where
+  the equations were tried, the constants fitted and the spec's numbers produced, and its `make_vectors.py` writes the
+  golden vectors. Phantom's model is written in TypeScript from the spec and checked against those vectors
+  (`packages/model/test/vectors/`, with the saved outputs in [research/](research/README.md)). The reference is kept
+  so the vectors can be made again from this repo; from here on the TypeScript model is the reference, and new numbers
+  in the spec come from Phantom's own `cli`.
 - **No one else's code in Phantom.** Its own code plus ordinary library dependencies. What was learned from
   AndroidAPS and from cgmsim-lib is in the research notes, as pointers and our own words.
 - **Nothing private.** No Nightscout address or token, and nothing from any other project's private material.

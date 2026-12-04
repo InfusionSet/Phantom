@@ -13,8 +13,9 @@ stress, illness, site problems and other disturbances, including carbs the loop 
 > make treatment decisions for a person, and never point a loop that doses a real person at a
 > Nightscout site that Phantom writes to.
 
-**Status:** early. The patient model, the container, the web page, the REST API ([docs/api.md](docs/api.md))
-and the Nightscout link are in place. Phantom has not yet run against a real AndroidAPS.
+**Status:** early. The patient model, the container, the web page, the REST API ([docs/api.md](docs/api.md)),
+the Nightscout link and AndroidAPS client control are in place, and it has run against a bench Nightscout. It has
+not yet paired with a real AndroidAPS.
 
 ## Run it
 
@@ -97,6 +98,7 @@ routes are in [docs/api.md](docs/api.md#androidaps).
 | [docs/aaps-client-control.md](docs/aaps-client-control.md) | AndroidAPS's client-control protocol, as Phantom implements it, and what is not yet confirmed |
 | [docs/design.md](docs/design.md) | The design Phantom was built from: the Nightscout link, the two ways into AndroidAPS, the engine, storage, tests, milestones |
 | [docs/research/](docs/research/README.md) | The reading notes behind the model and the protocol, and the reference implementation's saved outputs |
+| [research/reference-model/](research/reference-model/README.md) | The Python reference model the spec was worked out with, and the script that writes the golden vectors (research tooling, not part of the app) |
 
 ## Develop
 
@@ -120,7 +122,7 @@ docker build -t phantom .
 ```
 
 The model is checked against golden vectors in `packages/model/test/vectors/`: numbers from the
-research model the spec was written with, to 0.5 mg/dL (in practice they agree far closer) and
+research model the spec was written with ([research/reference-model/](research/reference-model/README.md)), to 0.5 mg/dL (in practice they agree far closer) and
 exactly for the random streams and the sensor readings.
 
 To run a patient by itself, minute by minute:
