@@ -7,22 +7,71 @@
   </head>
   <body>
     <header>
-      <h1>Phantom</h1>
-      <p class="tagline">A simulated type-1 diabetic patient for bench-testing AID systems</p>
+      <div class="title">
+        <h1>Phantom</h1>
+        <span id="status" class="pill">…</span>
+      </div>
+      <div class="controls">
+        <button id="start" type="button">Start</button>
+        <button id="pause" type="button">Pause</button>
+        <button id="reset" type="button" class="danger">Reset</button>
+      </div>
     </header>
+    <div id="notice" class="notice" hidden></div>
     <main>
-      <section class="card">
-        <h2>Glucose</h2>
+      <section class="card wide">
+        <div class="card-head">
+          <h2>Glucose <span id="latest" class="latest"></span></h2>
+          <div class="range" role="group" aria-label="Time range">
+            <button type="button" data-hours="3">3 h</button>
+            <button type="button" data-hours="6" class="on">6 h</button>
+            <button type="button" data-hours="12">12 h</button>
+            <button type="button" data-hours="24">24 h</button>
+          </div>
+        </div>
         <div id="chart"></div>
+        <ul class="legend">
+          <li><i style="background: #e8590c"></i>Phantom did it, the loop was not told</li>
+          <li><i style="background: #2b8a3e"></i>Phantom did it and told the loop</li>
+          <li><i style="background: #7048e8"></i>Insulin the loop gave</li>
+          <li><i style="background: #2b8a3e"></i>Carbs the loop recorded</li>
+        </ul>
+        <dl id="loop" class="inline"></dl>
       </section>
+
+      <section class="card wide">
+        <h2>Do something to the patient</h2>
+        <div id="actions" class="actions"></div>
+      </section>
+
       <section class="card">
-        <h2>Server</h2>
-        <dl id="info">
-          <dt>Status</dt>
-          <dd>loading…</dd>
-        </dl>
+        <h2>Settings</h2>
+        <form id="settings"></form>
+      </section>
+
+      <section class="card">
+        <h2>Nightscout</h2>
+        <dl id="nightscout"></dl>
+        <button id="ns-check" type="button">Check connection</button>
+      </section>
+
+      <section class="card wide">
+        <h2>What Phantom did</h2>
+        <table id="events">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Event</th>
+              <th>Details</th>
+              <th>Loop told?</th>
+              <th>Model</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
       </section>
     </main>
+    <div id="toast" class="toast" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

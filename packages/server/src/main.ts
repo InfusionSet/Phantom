@@ -1,7 +1,14 @@
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig, type Config } from './config.js';
+import { Engine, StubSimulation } from './engine.js';
+import { NightscoutClient } from './nightscout.js';
+import { NightscoutLink } from './nightscout-link.js';
+import { Scheduler } from './scheduler.js';
 import { JsonStore } from './storage.js';
+
+/** CGM readings every 5 minutes, like a real sensor. */
+const TICK_MS = 5 * 60_000;
 
 const defaultWebDir = fileURLToPath(new URL('../../web/dist', import.meta.url));
 
@@ -21,13 +28,33 @@ const config = configOrExit();
 const store = new JsonStore(config.dataDir);
 await store.init();
 
-const app = await buildApp(config);
+const client =
+  config.nightscoutUrl !== undefined && config.nightscoutToken !== undefined
+    ? new NightscoutClient(config.nightscoutUrl, config.nightscoutToken)
+    : undefined;
+const link = new NightscoutLink(client, store);
+const engine = new Engine(store, link, new StubSimulation(), config.timeZone);
+await engine.load();
+
+const app = await buildApp(config, engine);
+
+const scheduler = new Scheduler(
+  TICK_MS,
+  (now) => engine.tick(now.getTime()),
+  (e) => app.log.error(e, 'tick failed'),
+);
 
 const shutdown = (signal: string): void => {
   app.log.info(`${signal}: shutting down`);
+  scheduler.stop();
   void app.close().then(() => process.exit(0));
 };
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 await app.listen({ port: config.port, host: config.host });
+scheduler.start();
+if (client !== undefined) {
+  // Check the link and read the loop's state now rather than at the first tick.
+  void link.check().then(() => (engine.settings.nightscout.readBack ? link.pull() : undefined));
+}

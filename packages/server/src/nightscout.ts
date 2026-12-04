@@ -1,18 +1,68 @@
-import { createHash } from 'node:crypto';
+/**
+ * Nightscout API v3 client.
+ *
+ * Why v3: it is what AndroidAPS's own Nightscout client uses, every document gets a
+ * server `identifier` and `srvModified` time, and the `history` operation returns
+ * everything changed since a given time (deletions included), which is exactly what
+ * Phantom needs to follow what the loop did without missing or re-reading records.
+ *
+ * Auth: v3 does not accept API_SECRET. A Nightscout access token (Admin Tools,
+ * a subject with a role such as `careportal` plus read access) is exchanged at
+ * /api/v2/authorization/request/<token> for a short-lived JWT, sent as
+ * `Authorization: Bearer <jwt>`. The JWT is renewed before it expires, and once
+ * more on a 401.
+ */
 
-/** One CGM reading as Nightscout stores it (an "sgv" entry). */
+export type Collection =
+  'entries' | 'treatments' | 'devicestatus' | 'profile' | 'settings' | 'food';
+
+/** Every v3 document carries these once stored. */
+export interface StoredDoc {
+  identifier: string;
+  srvModified: number;
+  srvCreated?: number;
+  /** false marks a deleted document in history results. */
+  isValid?: boolean;
+  [key: string]: unknown;
+}
+
+/** One CGM reading as Phantom uploads it (an `sgv` entry). */
 export interface SgvEntry {
   type: 'sgv';
   sgv: number;
   date: number;
   dateString: string;
-  direction?: string;
+  direction: Direction;
   device: string;
+  app: string;
+  utcOffset: number;
+  noise?: number;
+  identifier?: string;
 }
 
-export interface NightscoutAuth {
-  token?: string | undefined;
-  apiSecret?: string | undefined;
+export type Direction =
+  | 'DoubleUp'
+  | 'SingleUp'
+  | 'FortyFiveUp'
+  | 'Flat'
+  | 'FortyFiveDown'
+  | 'SingleDown'
+  | 'DoubleDown'
+  | 'NOT COMPUTABLE'
+  | 'NONE';
+
+export interface CreateResult {
+  identifier: string;
+  lastModified?: number;
+  /** true when Nightscout matched an existing document instead of inserting. */
+  isDeduplication?: boolean;
+}
+
+export interface ServerStatus {
+  version: string;
+  apiVersion: string;
+  srvDate: number;
+  apiPermissions: Partial<Record<Collection, string>>;
 }
 
 export class NightscoutError extends Error {
@@ -21,69 +71,145 @@ export class NightscoutError extends Error {
     readonly status?: number,
   ) {
     super(message);
+    this.name = 'NightscoutError';
   }
 }
 
 type FetchLike = typeof fetch;
 
-/**
- * A thin Nightscout API v1 client. Auth is either an access token (sent as the
- * `token` query parameter) or the API_SECRET (sent as its SHA-1 hex in the
- * `api-secret` header), which is what Nightscout accepts.
- */
+interface Jwt {
+  token: string;
+  /** Expiry, ms since epoch. */
+  expiresAt: number;
+}
+
+/** Renew the JWT this long before Nightscout says it expires. */
+const RENEW_MARGIN_MS = 5 * 60_000;
+
 export class NightscoutClient {
-  private readonly secretHash: string | undefined;
+  private jwt: Jwt | undefined;
+  private pendingAuth: Promise<Jwt> | undefined;
 
   constructor(
     private readonly baseUrl: URL,
-    private readonly auth: NightscoutAuth,
+    private readonly accessToken: string,
     private readonly fetchImpl: FetchLike = fetch,
-  ) {
-    this.secretHash =
-      auth.apiSecret === undefined
-        ? undefined
-        : createHash('sha1').update(auth.apiSecret).digest('hex');
-  }
+    private readonly now: () => number = Date.now,
+  ) {}
 
-  url(apiPath: string, query: Record<string, string> = {}): URL {
+  url(apiPath: string, query: Record<string, string | number> = {}): URL {
     const base = this.baseUrl.href.endsWith('/') ? this.baseUrl.href : `${this.baseUrl.href}/`;
     const u = new URL(apiPath.replace(/^\//, ''), base);
-    for (const [k, v] of Object.entries(query)) u.searchParams.set(k, v);
-    if (this.auth.token !== undefined) u.searchParams.set('token', this.auth.token);
+    for (const [k, v] of Object.entries(query)) u.searchParams.set(k, String(v));
     return u;
   }
 
-  private headers(hasBody: boolean): Record<string, string> {
-    const h: Record<string, string> = { accept: 'application/json' };
-    if (hasBody) h['content-type'] = 'application/json';
-    if (this.secretHash !== undefined) h['api-secret'] = this.secretHash;
-    return h;
+  private async authorize(): Promise<Jwt> {
+    if (this.jwt !== undefined && this.jwt.expiresAt - RENEW_MARGIN_MS > this.now()) {
+      return this.jwt;
+    }
+    this.pendingAuth ??= (async () => {
+      try {
+        const res = await this.fetchImpl(
+          this.url(`/api/v2/authorization/request/${encodeURIComponent(this.accessToken)}`),
+          { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) },
+        );
+        if (!res.ok) {
+          throw new NightscoutError(
+            res.status === 401
+              ? 'Nightscout refused the access token'
+              : `token exchange failed: HTTP ${res.status}`,
+            res.status,
+          );
+        }
+        const body = (await res.json()) as { token?: unknown; exp?: unknown };
+        if (typeof body.token !== 'string') {
+          throw new NightscoutError('token exchange answered without a token');
+        }
+        // `exp` is seconds since epoch; assume one hour if it is missing.
+        const expiresAt = typeof body.exp === 'number' ? body.exp * 1000 : this.now() + 3_600_000;
+        this.jwt = { token: body.token, expiresAt };
+        return this.jwt;
+      } finally {
+        this.pendingAuth = undefined;
+      }
+    })();
+    return this.pendingAuth;
   }
 
+  /** One v3 call. Unwraps `{status, result}`; returns the whole body when there is no `result`. */
   async request<T>(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     apiPath: string,
-    opts: { query?: Record<string, string>; body?: unknown } = {},
+    opts: { query?: Record<string, string | number>; body?: unknown } = {},
   ): Promise<T> {
-    const res = await this.fetchImpl(this.url(apiPath, opts.query), {
-      method,
-      headers: this.headers(opts.body !== undefined),
-      body: opts.body === undefined ? null : JSON.stringify(opts.body),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) {
-      throw new NightscoutError(`${method} ${apiPath}: HTTP ${res.status}`, res.status);
+    const send = async (jwt: Jwt): Promise<Response> => {
+      const headers: Record<string, string> = {
+        accept: 'application/json',
+        authorization: `Bearer ${jwt.token}`,
+      };
+      if (opts.body !== undefined) headers['content-type'] = 'application/json';
+      return this.fetchImpl(this.url(`/api/v3${apiPath}`, opts.query), {
+        method,
+        headers,
+        body: opts.body === undefined ? null : JSON.stringify(opts.body),
+        signal: AbortSignal.timeout(15_000),
+      });
+    };
+
+    let res = await send(await this.authorize());
+    if (res.status === 401) {
+      this.jwt = undefined;
+      res = await send(await this.authorize());
     }
     const text = await res.text();
-    return (text === '' ? undefined : JSON.parse(text)) as T;
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const msg = (JSON.parse(text) as { message?: unknown }).message;
+        if (typeof msg === 'string') detail = `: ${msg}`;
+      } catch {
+        // not JSON
+      }
+      throw new NightscoutError(`${method} ${apiPath}: HTTP ${res.status}${detail}`, res.status);
+    }
+    if (text === '') return undefined as T;
+    const body = JSON.parse(text) as Record<string, unknown>;
+    return ('result' in body ? body['result'] : body) as T;
   }
 
-  /** Server status; also proves the URL and credentials work. */
-  status(): Promise<Record<string, unknown>> {
-    return this.request('GET', '/api/v1/status.json');
+  /** Versions and this token's permissions per collection; also proves URL and token work. */
+  status(): Promise<ServerStatus> {
+    return this.request('GET', '/status');
   }
 
-  uploadEntries(entries: SgvEntry[]): Promise<unknown> {
-    return this.request('POST', '/api/v1/entries.json', { body: entries });
+  /** Latest srvModified per collection. */
+  lastModified(): Promise<{ srvDate: number; collections: Partial<Record<Collection, number>> }> {
+    return this.request('GET', '/lastModified');
+  }
+
+  async create(collection: Collection, doc: Record<string, unknown>): Promise<CreateResult> {
+    // CREATE answers {status, identifier, lastModified[, isDeduplication]} with no `result`.
+    return this.request<CreateResult>('POST', `/${collection}`, { body: doc });
+  }
+
+  search<T = StoredDoc>(
+    collection: Collection,
+    query: Record<string, string | number> = {},
+  ): Promise<T[]> {
+    return this.request('GET', `/${collection}`, { query });
+  }
+
+  /** Everything created, changed or deleted since `since` (srvModified, ms), oldest first. */
+  history(collection: Collection, since: number, limit = 500): Promise<StoredDoc[]> {
+    return this.request('GET', `/${collection}/history/${Math.max(0, Math.floor(since))}`, {
+      query: { limit },
+    });
+  }
+
+  /** The newest profile document (the one AndroidAPS or the user stored last). */
+  async latestProfile(): Promise<StoredDoc | undefined> {
+    const docs = await this.search('profile', { sort$desc: 'date', limit: 1 });
+    return docs[0];
   }
 }
