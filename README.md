@@ -74,9 +74,10 @@ Node 26 (see [`.nvmrc`](.nvmrc)) with npm workspaces:
 
 | Package           | What it is                                                                      |
 | ----------------- | ------------------------------------------------------------------------------- |
-| `packages/model`  | The patient's physiology. Pure TypeScript: no clock, no network, no files.      |
+| `packages/model`  | The patient: physiology, the body's own variability (drift and disturbances), the sensor, the seeded random generator. Pure TypeScript: no clock, no network, no files. |
 | `packages/server` | Fastify server: Nightscout client, scheduler, REST API, storage under `/config`. |
 | `packages/web`    | The web page (Vite, plain TypeScript, uPlot chart).                             |
+| `packages/cli`    | `phantom-sim`: run a patient script with no server and write the run as CSV.    |
 
 ```sh
 npm ci
@@ -85,6 +86,18 @@ npm run dev:server   # API on :8080 (set DATA_DIR to a local folder)
 npm run dev:web      # web page on Vite's port, proxying /api to :8080
 npx tsx packages/server/test/fake-nightscout-server.ts   # a fake Nightscout on :1337 to try Phantom against
 docker build -t phantom .
+```
+
+The model is checked against golden vectors in `packages/model/test/vectors/`: numbers from the
+research model the spec was written with, to 0.5 mg/dL (in practice they agree far closer) and
+exactly for the random streams and the sensor readings.
+
+To run a patient by itself, minute by minute:
+
+```sh
+npm run build
+node packages/cli/dist/main.js --example > day.json   # a day with meals, boluses and a stress hour
+node packages/cli/dist/main.js day.json --out day.csv  # plasma, interstitial, sensor, modifiers
 ```
 
 GitHub Actions runs the same checks and a container smoke test on every pull request, and
