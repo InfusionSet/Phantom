@@ -4,6 +4,7 @@ export interface Reading {
   date: number;
   sgv: number;
   direction: string;
+  plasma?: number;
 }
 
 export interface PhantomEvent {
@@ -15,8 +16,64 @@ export interface PhantomEvent {
   announced: boolean;
   source: 'user' | 'random';
   applied: boolean;
+  modelId?: string;
   nightscoutId?: string;
   nightscoutError?: string;
+}
+
+/** The patient's truth, from GET /api/state. */
+export interface PatientNow {
+  at: number;
+  plasma: number;
+  interstitial: number;
+  sensor: number | null;
+  insulin: {
+    source: 'loop' | 'manual';
+    scheduleFrom: string;
+    basalNow: number;
+    depotUnits: number;
+    plasmaMuPerL: number;
+  };
+  carbs: { inGutGrams: number; absorbingGramsPerMinute: number };
+  modifiers: {
+    sensitivity: number;
+    liver: number;
+    extraUptake: number;
+    absorbed: number;
+    site: number;
+  };
+  drift: {
+    pattern: string;
+    patternNow: number;
+    dawnTonight: number;
+    dawnNow: number;
+    walkHour: number;
+    walkDay: number;
+  };
+  deterministic: boolean;
+}
+
+export interface InForce {
+  id: string;
+  kind: string;
+  source: 'body' | 'hand';
+  start: number;
+  end: number;
+  severity?: number;
+  factor?: number;
+  magnitude?: number;
+}
+
+export interface Disturbances {
+  active: InForce[];
+  recent: {
+    id: string;
+    kind: string;
+    source: string;
+    at: number;
+    amount: number;
+    severity: number;
+  }[];
 }
 
 export interface LoopTreatment {
@@ -65,15 +122,35 @@ export interface State {
   now: number;
   running: boolean;
   modelReady: boolean;
+  deterministic: boolean;
   lastTickAt: number | null;
   latest: Reading | null;
+  patient: PatientNow | null;
   nightscout: LinkStatus;
+}
+
+export interface ModelSettings {
+  preset: string;
+  weight: number;
+  basal: number;
+  isf: number;
+  cr: number;
+  insulin: string;
+  level: string;
+  drift: number | null;
+  chaos: number | null;
+  pattern: string;
+  sources: Record<string, number | [number, number]>;
+  deterministic: boolean;
+  insulinSource: 'loop' | 'manual';
+  manualBasal: number | null;
+  sensorSd: number;
 }
 
 export interface Settings {
   simulation: { running: boolean; seed: number };
   nightscout: { upload: boolean; readBack: boolean; deviceName: string };
-  model: Record<string, number | string | boolean>;
+  model: ModelSettings;
 }
 
 export type ParamSpec =
@@ -85,7 +162,9 @@ export type ParamSpec =
       min: number;
       max: number;
       step?: number;
-      default: number;
+      /** Absent for an optional size the patient draws. */
+      default?: number;
+      optional?: boolean;
     }
   | {
       name: string;
@@ -132,4 +211,7 @@ export const api = {
   pause: () => call<Settings>('POST', '/api/simulation/pause'),
   reset: () => call<{ ok: boolean }>('POST', '/api/simulation/reset'),
   checkNightscout: () => call<LinkStatus>('POST', '/api/nightscout/check'),
+  disturbances: () => call<Disturbances>('GET', '/api/disturbances'),
+  cancel: (id: string) =>
+    call<{ ok: boolean }>('POST', `/api/disturbances/cancel?id=${encodeURIComponent(id)}`),
 };

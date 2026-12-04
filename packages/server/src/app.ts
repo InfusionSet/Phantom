@@ -6,6 +6,8 @@ import { ACTIONS, ActionError } from './actions.js';
 import { describeConfig, type Config } from './config.js';
 import type { Engine } from './engine.js';
 import type { StoredDoc } from './nightscout.js';
+import { PatientSimulation } from './patient.js';
+import { registerPatientRoutes } from './patient-routes.js';
 import { SettingsError } from './settings.js';
 
 export const SERVER_VERSION = '0.0.0';
@@ -99,8 +101,10 @@ export async function buildApp(
     now: Date.now(),
     running: engine.settings.simulation.running,
     modelReady: engine.modelReady,
+    deterministic: engine.settings.model.deterministic,
     lastTickAt: engine.lastTickAt,
     latest: engine.getReadings().at(-1) ?? null,
+    patient: engine.sim instanceof PatientSimulation ? engine.sim.describe() : null,
     nightscout: engine.link.getStatus(),
   }));
 
@@ -169,6 +173,8 @@ export async function buildApp(
     const p = engine.link.getProfile();
     return p === undefined ? reply.code(404).send({ error: 'no profile read yet' }) : p;
   });
+
+  registerPatientRoutes(app, engine);
 
   if (existsSync(config.webDir)) {
     await app.register(fastifyStatic, { root: config.webDir });

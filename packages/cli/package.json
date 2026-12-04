@@ -1,0 +1,14 @@
+{
+  "name": "@phantom/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Run a Phantom patient script from the command line and write the run as CSV",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "phantom-sim": "./dist/main.js"
+  },
+  "dependencies": {
+    "@phantom/model": "*"
+  }
+}

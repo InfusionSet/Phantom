@@ -38,6 +38,10 @@ export interface SgvEntry {
   utcOffset: number;
   noise?: number;
   identifier?: string;
+  /** Marks the document as invented, with the patient and the seed behind it. */
+  simulated?: true;
+  patient?: string;
+  seed?: number;
 }
 
 export type Direction =

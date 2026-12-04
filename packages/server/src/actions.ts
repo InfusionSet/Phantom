@@ -1,13 +1,14 @@
 /**
- * The actions the UI shows as buttons and the REST API accepts at
- * POST /api/actions/:kind. The server owns this list; the web page draws its
- * panel from GET /api/actions, so adding or changing an action touches only here.
+ * The actions the UI shows as buttons and the REST API accepts at POST /api/actions/:kind
+ * (and through the named routes of app plan §5.3, which call the same thing). The server owns
+ * this list; the web page draws its panel from GET /api/actions, so adding or changing an action
+ * touches only here and the patient's handler for it.
  *
- * PROVISIONAL: these are placeholders named after the kinds of event Phantom
- * will simulate. Their final names, parameters, ranges and defaults come from the
- * model spec's disturbance catalogue; until the model lands, accepted actions are
- * logged but change nothing in the (stub) patient.
+ * Everything here happens to the body. Only `meal` is also told to the loop. A size left out of
+ * a disturbance is drawn from that kind's range by the patient's seed, as when the body starts
+ * one by itself.
  */
+import { DISTURBANCES, MEALS } from '@phantom/model';
 
 export interface NumberParam {
   name: string;
@@ -17,7 +18,10 @@ export interface NumberParam {
   min: number;
   max: number;
   step?: number;
-  default: number;
+  /** Absent for an optional size that is otherwise drawn. */
+  default?: number;
+  /** Left out, the size is drawn from the kind's range. */
+  optional?: boolean;
 }
 
 export interface SelectParam {
@@ -30,77 +34,172 @@ export interface SelectParam {
 
 export type ParamSpec = NumberParam | SelectParam;
 
+export type ActionGroup = 'food' | 'body' | 'site' | 'insulin' | 'sensor';
+
 export interface ActionSpec {
   kind: string;
   label: string;
-  group: 'food' | 'body' | 'site' | 'sensor';
+  group: ActionGroup;
   description: string;
   params: ParamSpec[];
   /** Whether the action is written to Nightscout, so the loop knows about it. */
   announced: boolean;
 }
 
-const duration = (def: number, max = 24 * 60): NumberParam => ({
-  name: 'minutes',
-  label: 'Duration',
-  type: 'number',
-  unit: 'min',
-  min: 5,
-  max,
-  step: 5,
-  default: def,
-});
-
-const severity: SelectParam = {
-  name: 'severity',
-  label: 'Severity',
-  type: 'select',
-  options: [
-    { value: 'mild', label: 'Mild' },
-    { value: 'moderate', label: 'Moderate' },
-    { value: 'severe', label: 'Severe' },
-  ],
-  default: 'moderate',
+const MEAL_LABELS: Record<keyof typeof MEALS, string> = {
+  glucose: 'Glucose (fastest)',
+  fast: 'Fast',
+  mixed: 'Mixed',
+  slow: 'Slow',
+  'high-fat': 'High fat (slow, in two parts)',
 };
 
-const grams: NumberParam = {
+const mealType: SelectParam = {
+  name: 'type',
+  label: 'Absorption',
+  type: 'select',
+  options: Object.entries(MEAL_LABELS).map(([value, label]) => ({ value, label })),
+  default: 'mixed',
+};
+
+const grams = (def: number): NumberParam => ({
   name: 'grams',
   label: 'Carbs',
   type: 'number',
   unit: 'g',
   min: 1,
-  max: 200,
+  max: 250,
   step: 1,
-  default: 40,
-};
+  default: def,
+});
 
-const absorption: SelectParam = {
-  name: 'speed',
-  label: 'Absorption',
-  type: 'select',
-  options: [
-    { value: 'fast', label: 'Fast' },
-    { value: 'medium', label: 'Medium' },
-    { value: 'slow', label: 'Slow' },
-  ],
-  default: 'medium',
-};
+/** A drawn disturbance's optional length and severity, with its range in the label. */
+function drawnSize(kind: keyof typeof DISTURBANCES, unit: 'min' | 'h'): NumberParam[] {
+  const spec = DISTURBANCES[kind];
+  if (!('minutes' in spec)) return [];
+  const [lo, hi] = spec.minutes;
+  const [slo, shi] = spec.sev;
+  const scale = unit === 'h' ? 60 : 1;
+  return [
+    {
+      name: unit === 'h' ? 'hours' : 'minutes',
+      label: `Length (usually ${lo / scale}–${hi / scale})`,
+      type: 'number',
+      unit,
+      min: unit === 'h' ? 1 : 5,
+      max: unit === 'h' ? 14 * 24 : 24 * 60,
+      step: unit === 'h' ? 1 : 5,
+      optional: true,
+    },
+    {
+      name: 'severity',
+      label: `Severity (usually ${slo}–${shi})`,
+      type: 'number',
+      min: 0.1,
+      max: 3,
+      step: 0.1,
+      optional: true,
+    },
+  ];
+}
+
+function drawnGrams(kind: 'snack' | 'missed_meal'): NumberParam {
+  const [lo, hi] = DISTURBANCES[kind].grams;
+  return {
+    name: 'grams',
+    label: `Carbs (usually ${lo}–${hi})`,
+    type: 'number',
+    unit: 'g',
+    min: 1,
+    max: 250,
+    step: 1,
+    optional: true,
+  };
+}
+
+const num = (
+  name: string,
+  label: string,
+  min: number,
+  max: number,
+  def: number,
+  step: number,
+  unit?: string,
+): NumberParam => ({
+  name,
+  label,
+  type: 'number',
+  min,
+  max,
+  default: def,
+  step,
+  ...(unit !== undefined ? { unit } : {}),
+});
 
 export const ACTIONS: readonly ActionSpec[] = [
   {
-    kind: 'carbs-announced',
-    label: 'Meal (announced)',
+    kind: 'carbs',
+    label: 'Unannounced carbs',
     group: 'food',
-    description: 'The patient eats and tells the loop: a carb treatment goes to Nightscout.',
-    params: [grams, absorption],
+    description: 'The patient eats and nobody tells the loop. It sees them only as glucose rising.',
+    params: [grams(30), mealType],
+    announced: false,
+  },
+  {
+    kind: 'meal',
+    label: 'Announced carbs',
+    group: 'food',
+    description:
+      'The patient eats and the carbs are entered for the loop (a carb record in Nightscout). No bolus goes with it: the loop has to cover them.',
+    params: [grams(40), mealType],
     announced: true,
   },
   {
-    kind: 'carbs-unannounced',
-    label: 'Meal (unannounced)',
+    kind: 'snack',
+    label: 'Snack',
     group: 'food',
-    description: 'The patient eats and tells no one. The loop has to find it in the glucose.',
-    params: [grams, absorption],
+    description: 'A few grams of fast carbs nobody entered, as the body draws them by itself.',
+    params: [drawnGrams('snack')],
+    announced: false,
+  },
+  {
+    kind: 'missed_meal',
+    label: 'Missed meal entry',
+    group: 'food',
+    description: 'A whole mixed meal nobody entered.',
+    params: [drawnGrams('missed_meal')],
+    announced: false,
+  },
+  {
+    kind: 'stress',
+    label: 'Stress',
+    group: 'body',
+    description: 'A stressful or adrenaline hour: insulin resistance up, liver output up.',
+    params: drawnSize('stress', 'min'),
+    announced: false,
+  },
+  {
+    kind: 'liver',
+    label: 'Liver burst',
+    group: 'body',
+    description: 'A burst of glucose from the liver, rising and falling over its length.',
+    params: drawnSize('liver', 'min'),
+    announced: false,
+  },
+  {
+    kind: 'illness',
+    label: 'Illness',
+    group: 'body',
+    description: 'Insulin resistance raised for hours or days; in over 3 h, out over 6 h.',
+    params: drawnSize('illness', 'h'),
+    announced: false,
+  },
+  {
+    kind: 'activity',
+    label: 'Light activity',
+    group: 'body',
+    description: 'A walk or housework nobody recorded: extra uptake, and more sensitive for hours.',
+    params: drawnSize('activity', 'min'),
     announced: false,
   },
   {
@@ -108,61 +207,143 @@ export const ACTIONS: readonly ActionSpec[] = [
     label: 'Exercise',
     group: 'body',
     description:
-      'Higher insulin sensitivity and glucose uptake while it lasts, and for hours after.',
-    params: [duration(45, 240), severity],
-    announced: false,
-  },
-  {
-    kind: 'stress',
-    label: 'Stress',
-    group: 'body',
-    description: 'Stress hormones raise glucose output and insulin resistance.',
-    params: [duration(60, 480), severity],
-    announced: false,
-  },
-  {
-    kind: 'liver-dump',
-    label: 'Liver dump',
-    group: 'body',
-    description: 'A burst of glucose from the liver, as with dawn phenomenon or adrenaline.',
-    params: [duration(60, 240), severity],
-    announced: false,
-  },
-  {
-    kind: 'illness',
-    label: 'Illness',
-    group: 'body',
-    description: 'Raised insulin resistance over hours to days.',
-    params: [duration(24 * 60, 7 * 24 * 60), severity],
-    announced: false,
-  },
-  {
-    kind: 'site-problem',
-    label: 'Site problem',
-    group: 'site',
-    description: 'Insulin from the pump is absorbed slowly or partly, like a kinked or worn site.',
-    params: [duration(6 * 60, 3 * 24 * 60), severity],
-    announced: false,
-  },
-  {
-    kind: 'sensor-event',
-    label: 'Sensor event',
-    group: 'sensor',
-    description: 'What the CGM reports goes wrong for a while; the body is unchanged.',
+      'Glucose falls during it and again for hours after. Hard exercise also raises liver output for the effort and 30 minutes after.',
     params: [
+      ...drawnSize('exercise', 'min'),
       {
-        name: 'event',
-        label: 'Event',
+        name: 'intensity',
+        label: 'Intensity',
         type: 'select',
         options: [
-          { value: 'compression-low', label: 'Compression low' },
-          { value: 'noise', label: 'Noisy readings' },
-          { value: 'gap', label: 'Missed readings' },
-          { value: 'drift', label: 'Calibration drift' },
+          { value: 'moderate', label: 'Moderate' },
+          { value: 'hard', label: 'Hard' },
         ],
-        default: 'compression-low',
+        default: 'moderate',
       },
-      duration(30, 12 * 60),
+    ],
+    announced: false,
+  },
+  {
+    kind: 'sensitivity',
+    label: 'Sensitivity change',
+    group: 'body',
+    description: 'Multiply insulin sensitivity for a time (below 1: more resistant).',
+    params: [
+      num('factor', 'Factor', 0.2, 5, 0.7, 0.05),
+      num('minutes', 'Length', 5, 14 * 1440, 240, 5, 'min'),
+      num('ramp', 'Ramp in and out', 0, 720, 30, 5, 'min'),
+    ],
+    announced: false,
+  },
+  {
+    kind: 'egp',
+    label: 'Liver output change',
+    group: 'body',
+    description: 'Multiply the liver’s glucose output for a time.',
+    params: [
+      num('factor', 'Factor', 0.3, 3, 1.5, 0.05),
+      num('minutes', 'Length', 5, 14 * 1440, 120, 5, 'min'),
+      num('ramp', 'Ramp in and out', 0, 720, 15, 5, 'min'),
+    ],
+    announced: false,
+  },
+  {
+    kind: 'cycle',
+    label: 'Hormone cycle',
+    group: 'body',
+    description: 'A shift in sensitivity for days, as in the luteal week; in and out over 12 h.',
+    params: [
+      num('days', 'Length', 1, 14, 7, 1, 'days'),
+      num('factor', 'Factor', 0.5, 1.2, 0.9, 0.05),
+    ],
+    announced: false,
+  },
+  {
+    kind: 'dawn',
+    label: 'Tonight’s dawn',
+    group: 'body',
+    description:
+      'Set tonight’s dawn dip in sensitivity (03:00–08:00): 0 for none, 0.2 typical, 0.45 strong.',
+    params: [num('depth', 'Depth', 0, 0.6, 0.3, 0.05)],
+    announced: false,
+  },
+  {
+    kind: 'weak_site',
+    label: 'Weak site',
+    group: 'site',
+    description: 'Insulin acting weaker: part of what is delivered does not arrive.',
+    params: drawnSize('weak_site', 'h'),
+    announced: false,
+  },
+  {
+    kind: 'site_change',
+    label: 'Site change',
+    group: 'site',
+    description:
+      'A new infusion site, where insulin acts faster (below 1) or slower (above 1). Ends a weak or failing site.',
+    params: [num('multiplier', 'Absorption time ×', 0.5, 2, 1, 0.05)],
+    announced: false,
+  },
+  {
+    kind: 'site_failure',
+    label: 'Site failure',
+    group: 'site',
+    description:
+      'A blocked or leaking set: delivery falls toward the fraction given, until changed.',
+    params: [
+      num('fraction', 'Fraction still arriving', 0, 1, 0, 0.05),
+      num('minutes', 'Length', 5, 3 * 1440, 240, 5, 'min'),
+      num('ramp', 'Falls over', 0, 240, 30, 5, 'min'),
+    ],
+    announced: false,
+  },
+  {
+    kind: 'injection',
+    label: 'Injection',
+    group: 'insulin',
+    description: 'Insulin the loop does not know about, as from a pen.',
+    params: [num('units', 'Insulin', 0.05, 25, 1, 0.05, 'U')],
+    announced: false,
+  },
+  {
+    kind: 'compression',
+    label: 'Compression low',
+    group: 'sensor',
+    description: 'A false low while lying on the sensor. The body is unchanged.',
+    params: [
+      num('minutes', 'Length', 15, 240, 45, 5, 'min'),
+      num('depth', 'Depth', 5, 80, 24, 1, 'mg/dL'),
+    ],
+    announced: false,
+  },
+  {
+    kind: 'dropout',
+    label: 'Sensor dropout',
+    group: 'sensor',
+    description: 'No readings for a while.',
+    params: [num('minutes', 'Length', 5, 720, 20, 5, 'min')],
+    announced: false,
+  },
+  {
+    kind: 'sensor_fault',
+    label: 'Sensor fault',
+    group: 'sensor',
+    description:
+      'Stuck: the last reading repeats. Jump: readings step by the amount. Drift: readings creep off by the fraction over the length.',
+    params: [
+      {
+        name: 'fault',
+        label: 'Fault',
+        type: 'select',
+        options: [
+          { value: 'stuck', label: 'Stuck' },
+          { value: 'jump', label: 'Jump' },
+          { value: 'drift', label: 'Drift' },
+        ],
+        default: 'jump',
+      },
+      num('minutes', 'Length', 5, 3 * 1440, 60, 5, 'min'),
+      num('magnitude', 'Amount (mg/dL for a jump, fraction for drift)', -100, 100, 30, 0.05),
     ],
     announced: false,
   },
@@ -182,13 +363,16 @@ export function validateParams(
   }
   for (const p of spec.params) {
     const v = given[p.name];
-    if (v === undefined) {
-      out[p.name] = p.default;
+    if (v === undefined || v === null || v === '') {
+      if (p.type === 'select') out[p.name] = p.default;
+      else if (p.default !== undefined) out[p.name] = p.default;
+      else if (!p.optional) throw new ActionError(`${p.name} is needed`);
     } else if (p.type === 'number') {
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < p.min || v > p.max) {
+      const n = typeof v === 'string' ? Number(v) : v;
+      if (typeof n !== 'number' || !Number.isFinite(n) || n < p.min || n > p.max) {
         throw new ActionError(`${p.name} must be a number from ${p.min} to ${p.max}`);
       }
-      out[p.name] = v;
+      out[p.name] = n;
     } else {
       if (typeof v !== 'string' || !p.options.some((o) => o.value === v)) {
         throw new ActionError(

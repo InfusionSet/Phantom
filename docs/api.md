@@ -6,17 +6,40 @@ something wrong with the request, 500 for a fault in Phantom.
 
 Times are milliseconds since 1970 (UTC), like Nightscout's `date` field. Glucose is in mg/dL.
 
-> The patient model is not in yet. Until it is, Phantom makes no readings, and actions are logged
-> (and announced ones written to Nightscout) but don't change the patient: their `applied` is `false`.
-> The action list below is provisional; its final names and parameters come from the model spec.
-
 ## Status
 
 | Call | What it does |
 | --- | --- |
 | `GET /api/health` | `{"ok": true}` when the server is up. The container healthcheck uses it. |
-| `GET /api/info` | Version, model version, whether the model is in (`modelReady`) and the settings from the environment, with the token shown only as `set` or `unset`. |
-| `GET /api/state` | Running or paused, the latest reading, the last tick time, and the Nightscout link status. |
+| `GET /api/info` | Version, model version, whether the patient is ready (`modelReady`) and the settings from the environment, with the token shown only as `set` or `unset`. |
+| `GET /api/state` | Running or paused, deterministic mode, the latest reading, the last tick time, the Nightscout link status, and `patient`: the patient's truth now (below). |
+
+`patient` in `/api/state` is what the loop never sees:
+
+```json
+{
+  "at": 1796421600000,
+  "plasma": 131.2,
+  "interstitial": 128.9,
+  "sensor": 127,
+  "insulin": { "source": "loop", "scheduleFrom": "profile switch", "basalNow": 0.9, "depotUnits": 1.6, "plasmaMuPerL": 14.1 },
+  "carbs": { "inGutGrams": 12.5, "absorbingGramsPerMinute": 0.21 },
+  "modifiers": { "sensitivity": 0.92, "liver": 1.05, "extraUptake": 0, "absorbed": 1, "site": 1 },
+  "drift": { "pattern": "llh", "patternNow": 0.95, "dawnTonight": 0.22, "dawnNow": 1, "walkHour": 0.03, "walkDay": -0.05 },
+  "deterministic": false
+}
+```
+
+- `plasma` is blood glucose, `interstitial` the glucose under the skin the sensor reads, `sensor` the
+  last reading (`null` in a sensor gap).
+- `insulin.source` is `loop` (insulin rebuilt from the loop's Nightscout records) or `manual` (a basal
+  rate set here). `scheduleFrom` says where the scheduled basal comes from: `profile switch`,
+  `profile`, or `patient` (no profile read: the patient's own basal).
+- `modifiers` multiply the body as it is now: insulin sensitivity, liver output, extra glucose
+  uptake from activity, the fraction of delivered insulin that arrives, and how slowly the site
+  absorbs (above 1 is slower).
+- `drift` is the daily pattern and dawn, and the two slow random walks of sensitivity (as `ln`
+  offsets).
 
 ## Glucose and history
 
@@ -26,8 +49,8 @@ Times are milliseconds since 1970 (UTC), like Nightscout's `date` field. Glucose
 {
   "from": 1796400000000,
   "to": 1796421600000,
-  "readings": [{ "date": 1796421300000, "sgv": 132, "direction": "Flat" }],
-  "events": [ /* what Phantom did: see Actions */ ],
+  "readings": [{ "date": 1796421300000, "sgv": 132, "direction": "Flat", "plasma": 135.1 }],
+  "events": [ /* what happened to the patient: see Actions */ ],
   "loop": {
     "treatments": [ { "identifier": "…", "eventType": "SMB", "insulin": 0.4, "isSMB": true, "date": 1796421000000 } ],
     "devicestatus": [ { "date": 1796421000000, "iob": 1.2, "cob": 15, "eventualBG": 118, "reason": "…", "enactedRate": 0.8, "enactedSmb": null } ]
@@ -35,10 +58,10 @@ Times are milliseconds since 1970 (UTC), like Nightscout's `date` field. Glucose
 }
 ```
 
-`events` is what Phantom did to the patient. `loop` is what the loop wrote to Nightscout:
-its treatments (boluses, SMBs, temp basals, carbs it recorded) and a summary of each device status
-(IOB, COB, eventual BG, what it enacted). Comparing the two shows what the loop knew against what
-really happened.
+`events` is what happened to the patient: what you did, and what the body did by itself.
+`loop` is what the loop wrote to Nightscout: its treatments (boluses, SMBs, temp basals, carbs it
+recorded) and a summary of each device status (IOB, COB, eventual BG, what it enacted). Comparing
+the two shows what the loop knew against what really happened.
 
 ## Simulation
 
@@ -48,6 +71,11 @@ really happened.
 | `POST /api/simulation/pause` | Pauses it. Phantom still sends queued readings and reads Nightscout. |
 | `POST /api/simulation/reset` | Starts the patient over from the seed and forgets readings and events. |
 
+The patient lives in simulated minutes that follow the wall clock. When the loop's records for a
+minute already simulated change (a bolus that reached Nightscout late, say), Phantom goes back to the
+last checkpoint before it (one every 5 minutes, kept for 6 hours) and plays the patient forward
+again. Stopped for over a week, the patient starts again at a steady glucose.
+
 ## Settings
 
 `GET /api/settings` returns them; `PUT /api/settings` changes any part. Send only what you want to
@@ -56,18 +84,42 @@ change; an unknown key or a wrong type is refused rather than ignored.
 ```json
 {
   "simulation": { "running": false, "seed": 1 },
-  "nightscout": { "upload": true, "readBack": true, "deviceName": "Phantom" },
-  "model": {}
+  "nightscout": { "upload": true, "readBack": true, "deviceName": "Dexcom G6" },
+  "model": {
+    "preset": "adult-average",
+    "weight": 70, "basal": 0.8, "isf": 50, "cr": 10,
+    "insulin": "rapid",
+    "level": "realistic", "drift": null, "chaos": null, "pattern": "draw",
+    "sources": {},
+    "deterministic": false,
+    "insulinSource": "loop", "manualBasal": null,
+    "sensorSd": 7.9
+  }
 }
 ```
 
 - `simulation.seed`: all randomness comes from this, so the same seed and the same inputs give the
-  same patient. Changing it restarts the patient's random streams.
+  same patient. Changing it starts the patient over.
 - `nightscout.upload`: send CGM readings to Nightscout.
 - `nightscout.readBack`: read treatments, device status and the profile back from Nightscout.
 - `nightscout.deviceName`: the `device` field on uploaded readings.
-- `model`: the patient's own settings (insulin resistance strength, chaos level, disturbance rates);
-  defined by the model spec, empty until the model is in.
+- `model.preset`: `adult-average`, `adult-sensitive`, `adult-resistant`, `teen`, `child`, or
+  `custom` to use `weight` (kg), `basal` (U/h), `isf` (mg/dL per U) and `cr` (g per U). Phantom fits
+  the patient's body to those numbers. `insulin` is `rapid`, `faster-aspart` or
+  `ultra-rapid-lispro`. Changing the patient or its insulin starts it over.
+- `model.level`: how much the body varies by itself: `off` (the patient matches its profile
+  exactly), `low`, `realistic`, `high`. `drift` (0–2) and `chaos` (0–10) override the level's two
+  strengths; `null` keeps the level's.
+- `model.pattern`: the daily sensitivity pattern, `draw` (from the seed) or one of `hhh`, `hhl`,
+  `hlh`, `hll`, `lhh`, `lhl`, `llh` (morning, afternoon, evening; `h` more resistant, `l` more
+  sensitive).
+- `model.sources`: single rates and ranges over the level, by their names in the model spec, for
+  example `{"stress_rate": 0.2, "snack_grams": [10, 20]}`.
+- `model.deterministic`: test mode. No drift, no random disturbances, no sensor noise or faults:
+  only what you do changes the patient.
+- `model.insulinSource`: `loop` or `manual`; with `manual`, `manualBasal` (U/h, `null` for the
+  patient's basal) is the only basal.
+- `model.sensorSd`: the sensor's noise, mg/dL.
 
 The Nightscout address and token are not settings: they are environment variables (see the README).
 
@@ -76,38 +128,88 @@ The Nightscout address and token are not settings: they are environment variable
 `GET /api/actions` lists what you can do to the patient, with each parameter's range and default.
 The web page draws its buttons from this list.
 
-`POST /api/actions/{kind}` with `{"params": {…}}` does it. Missing parameters take their default.
-It answers `201` with the event:
+`POST /api/actions/{kind}` with `{"params": {…}}` does it. A missing parameter takes its default; an
+optional one left out is drawn the way the body would draw it. It answers `201` with the event:
 
 ```json
 {
   "id": "6f1c…",
-  "kind": "carbs-unannounced",
-  "label": "Meal (unannounced)",
+  "kind": "carbs",
+  "label": "Unannounced carbs",
   "at": 1796421600000,
-  "params": { "grams": 40, "speed": "medium" },
+  "params": { "grams": 40, "type": "mixed" },
   "announced": false,
   "source": "user",
-  "applied": false
+  "applied": true,
+  "modelId": "e3"
 }
 ```
 
-Announced actions are also written to Nightscout as a treatment, so the loop sees them; the event
-then carries `nightscoutId`, or `nightscoutError` if Nightscout refused it. Announced carbs are a
-`Carb Correction` treatment with `carbs`, `app: "Phantom"` and `enteredBy: "Phantom"`.
+`modelId` names a disturbance or sensor fault in the patient, for cancelling it. Events with
+`source: "random"` are ones the body or the sensor started by itself.
 
-| Kind | Loop told? | Parameters |
+Only `meal` is announced: it is also written to Nightscout as a `Carb Correction` treatment with
+`carbs`, `app: "phantom"` and `enteredBy: "Phantom"`, with no bolus, so the loop has to cover it. The
+event then carries `nightscoutId`, or `nightscoutError` if Nightscout refused it.
+
+| Kind | What happens | Parameters |
 | --- | --- | --- |
-| `carbs-announced` | yes | `grams` 1–200, `speed` fast / medium / slow |
-| `carbs-unannounced` | no | `grams` 1–200, `speed` fast / medium / slow |
-| `exercise` | no | `minutes` 5–240, `severity` mild / moderate / severe |
-| `stress` | no | `minutes` 5–480, `severity` |
-| `liver-dump` | no | `minutes` 5–240, `severity` |
-| `illness` | no | `minutes` 5–10080, `severity` |
-| `site-problem` | no | `minutes` 5–4320, `severity` |
-| `sensor-event` | no | `event` compression-low / noise / gap / drift, `minutes` 5–720 |
+| `carbs` | The patient eats; nobody tells the loop. | `grams` 1–250, `type` glucose / fast / mixed / slow / high-fat |
+| `meal` | The patient eats and the carbs are entered for the loop. | `grams` 1–250, `type` |
+| `snack` | A few grams of fast carbs nobody entered. | `grams` (optional) |
+| `missed_meal` | A whole mixed meal nobody entered. | `grams` (optional) |
+| `stress` | Insulin resistance and liver output up. | `minutes`, `severity` (optional) |
+| `liver` | A burst of glucose from the liver. | `minutes`, `severity` (optional) |
+| `illness` | Insulin resistance up for hours or days. | `hours`, `severity` (optional) |
+| `activity` | Light activity nobody recorded. | `minutes`, `severity` (optional) |
+| `exercise` | Glucose falls during it and for hours after. | `minutes`, `severity` (optional), `intensity` moderate / hard |
+| `sensitivity` | Multiply insulin sensitivity for a time. | `factor` 0.2–5, `minutes`, `ramp` |
+| `egp` | Multiply the liver's output for a time. | `factor` 0.3–3, `minutes`, `ramp` |
+| `cycle` | A shift in sensitivity for days. | `days` 1–14, `factor` 0.5–1.2 |
+| `dawn` | Set tonight's dawn dip (03:00–08:00). | `depth` 0–0.6 |
+| `weak_site` | Part of the delivered insulin does not arrive. | `hours`, `severity` (optional) |
+| `site_change` | A new site, absorbing faster or slower. | `multiplier` 0.5–2 |
+| `site_failure` | A blocked or leaking set. | `fraction` 0–1, `minutes`, `ramp` |
+| `injection` | Insulin the loop does not know about. | `units` 0.05–25 |
+| `compression` | A false low while lying on the sensor. | `minutes` 15–240, `depth` 5–80 mg/dL |
+| `dropout` | No readings for a while. | `minutes` 5–720 |
+| `sensor_fault` | A stuck, jumping or drifting sensor. | `fault` stuck / jump / drift, `minutes`, `magnitude` |
 
 `GET /api/events?hours=6` lists the events in a window.
+
+## The patient
+
+These are shorter doors onto the same actions and settings.
+
+| Call | What it does |
+| --- | --- |
+| `GET /api/patient` | The patient settings, the presets, the fitted body parameters, any fit warnings, and when this patient started. |
+| `POST /api/patient/preset?name=teen` | Switch to a preset patient. |
+| `POST /api/patient/fit` | Body `{"weightKg", "basalUh", "isf", "cr", "insulin"}`: fit a patient to those numbers and show it, changing nothing. |
+| `POST /api/patient` | The same body: switch to that custom patient. |
+| `POST /api/carbs?grams=40&type=mixed` | Unannounced carbs. |
+| `POST /api/meal?grams=40` | Announced carbs. |
+| `POST /api/disturbance/{kind}?…` | Start a disturbance by kind (`stress`, `liver`, `illness`, `activity`, `exercise`, `weak-site`, `site-change`, `site-failure`, `cycle`, `dawn`, `compression`, `dropout`, `snack`, `missed-meal`), with its parameters in the query. |
+| `GET /api/disturbances` | What is in force now (`active`, with `source` `body` or `hand`) and what started in the last 24 hours (`recent`). A disturbance that has ended may still be listed while its effect fades out. |
+| `POST /api/disturbances/cancel?id=e3` | End one now. 404 if nothing still running has that id. |
+| `POST /api/insulin/bolus?units=1` | An injection the loop does not know about. |
+| `POST /api/insulin/basal?rate=0.8` | Set the hand basal; 409 while insulin comes from the loop. |
+| `POST /api/sensitivity?factor=0.7&minutes=240` | Multiply insulin sensitivity for a time. |
+| `POST /api/egp?factor=1.5&minutes=120` | Multiply liver output for a time. |
+
+## The body's own variability
+
+| Call | What it does |
+| --- | --- |
+| `GET /api/variability` | The level, deterministic mode, the seed, the drift and chaos strengths in use, the daily pattern and its factor each hour, tonight's dawn, the two walks, sensitivity now, the site and the next planned site change, and the rates in use for every kind. |
+| `POST /api/variability?level=high` | Set the level (and drop any drift or chaos override). |
+| `POST /api/variability/drift?strength=1.2` | Override the daily drift strength, 0–2. |
+| `POST /api/variability/chaos?level=1.5` | Override the chaos level, 0–10. |
+| `POST /api/variability/pattern?class=lhh` | Set the daily pattern, or `draw`. |
+| `POST /api/variability/seed?seed=7` | Change the seed (starts the patient over). |
+| `POST /api/variability/source` | Body `{"stress_rate": 0.2, …}` merges single settings; `{"reset": true}` clears them. |
+| `POST /api/variability/walk?which=hour&offset=-0.3` | Push one of the two random walks of sensitivity (`hour` or `day`) to an offset; it drifts back from there. |
+| `POST /api/mode/deterministic?on=true` | Deterministic test mode on or off. |
 
 ## Nightscout
 
@@ -124,8 +226,15 @@ short-lived JWT at `/api/v2/authorization/request/{token}` and renews it before 
 
 - **Readings** are queued in `/config/nightscout-queue.json` and sent oldest first, up to 50 a tick,
   so an outage or a restart loses nothing. Readings older than 7 days are dropped from the queue.
+  Each reading is marked as simulated: `app: "phantom"`, `simulated: true`, the `patient` and the
+  `seed`, and an `identifier` made from those and the time, so a reading sent twice is stored once.
 - **What the loop did** is read with v3's `history` operation, which returns every record created,
   changed or deleted since a time. Phantom asks `/lastModified` first and only reads a collection
   when it changed. It keeps the last 24 hours of treatments and device status in memory and reads
   them again after a restart.
+- **The insulin the patient gets** is rebuilt from those records each minute: the temp basal in
+  force, else the scheduled basal of the last profile switch (its percentage and time shift
+  applied), else the profile's schedule, else the patient's own basal; nothing while an
+  `OpenAPS Offline` record says the pump is disconnected or suspended; every bolus once (by its
+  `pumpId`), and an extended bolus spread over its length. Phantom's own records are ignored.
 - **The profile** is the newest document in the `profile` collection, read again whenever it changes.
