@@ -225,6 +225,10 @@ These are shorter doors onto the same actions and settings.
 | `GET /api/nightscout` | Link status: server version, what the token may do per collection, last upload and read, readings waiting to be sent, how many loop records are held, and the last error. |
 | `POST /api/nightscout/check` | Checks the address and token now, reads the loop back if that is on, and returns the status. |
 | `GET /api/nightscout/profile` | The newest profile document read from Nightscout, or 404. |
+| `GET /api/nightscout/seed` | Whether to offer to seed Nightscout with past glucose (below). |
+| `POST /api/nightscout/seed` | Starts seeding: body `{ "days": 28 }` (1 to 28; default the suggested length). Answers 202 with the status. Needs `PHANTOM_PASSWORD` set (409 without). |
+| `GET /api/nightscout/seed/status` | How the seeding is going. |
+| `DELETE /api/nightscout/seed` | Stops any seeding and removes every seeded reading from Nightscout: `{ "removed": 8001 }`. |
 
 ### How Phantom talks to Nightscout
 
@@ -245,6 +249,86 @@ short-lived JWT at `/api/v2/authorization/request/{token}` and renews it before 
   `OpenAPS Offline` record says the pump is disconnected or suspended; every bolus once (by its
   `pumpId`), and an extended bolus spread over its length. Phantom's own records are ignored.
 - **The profile** is the newest document in the `profile` collection, read again whenever it changes.
+
+### Seeding a fresh Nightscout with past glucose
+
+A new Nightscout has no history, so its reports and the loop's statistics have nothing to show.
+Phantom can fill in a few weeks of made-up glucose before the first real reading. Glucose only:
+`sgv` entries every 5 minutes, no treatments, device statuses or loop records.
+
+`GET /api/nightscout/seed` says whether to offer it:
+
+```json
+{
+  "offer": true,
+  "reason": "Nightscout has only 2.5 days of glucose history",
+  "earliestEntry": 1796210000000,
+  "entryDays": 2.5,
+  "suggestedDays": 25,
+  "seeded": false,
+  "passwordSet": true
+}
+```
+
+`offer` is true when Nightscout has less than 7 days of glucose (counted from its earliest
+reading to now) and no seeded readings yet. `earliestEntry` is that reading's time (ms), null when
+there is none. `suggestedDays` makes the history about four weeks in all, at least 7.
+
+`GET /api/nightscout/seed/status`:
+
+```json
+{
+  "running": true,
+  "done": 2880,
+  "total": 8001,
+  "error": null,
+  "state": "running",
+  "days": 28,
+  "from": 1794007200000,
+  "to": 1796426100000,
+  "startedAt": 1796426475237,
+  "finishedAt": null,
+  "stats": { "count": 8001, "mean": 132.3, "sd": 46.2, "cv": 34.9, "veryLow": 0.3, "low": 3.9,
+             "inRange": 81.9, "high": 12.1, "veryHigh": 1.7, "gmi": 6.5, "maxRate": 4, "min": 40, "max": 336 }
+}
+```
+
+`state` is `idle`, `running`, `done` or `error`; `from` and `to` are the first and last seeded
+readings; `stats` describes the history written (mean and SD in mg/dL, CV and the time in each
+range in %: below 54, 54–69, 70–180, 181–250, above 250; GMI in %; the fastest change in mg/dL a
+minute). While a batch is being retried, `error` says why and `state` stays `running`.
+
+How it works:
+
+- **The history** comes from the patient model: the running patient's preset (the average adult
+  for a custom one) and its seed, living as a person on a pump with no loop. Three meals a day at
+  about the same clock times (later at weekends), snacks some days, a meal bolus from a carb count
+  that is never quite right, corrections when high, 15 to 25 g of glucose when low, and now and
+  then a late or forgotten bolus; about one day in eight goes worse than the rest. The body's own
+  variability and the sensor's error are the live patient's. A new sensor every 10 days leaves a
+  2-hour gap, and the sensor's own dropouts leave short ones.
+- **It makes sense:** readings are whole numbers from 40 to 400 mg/dL, and never change by more
+  than 4 mg/dL a minute. Across seeds the time in range is about 65–85 %, the CV 30–40 %, the
+  GMI 6.5–7.0 %.
+- **It ends before the real data:** the last seeded reading is on the 5-minute grid at least 5
+  minutes before Nightscout's earliest reading (or now, when there is none), so it never overlaps.
+- **It is tagged:** `device: "Phantom seed"`, `app: "phantom"`, `simulated: true`, the `patient`
+  and the `seed`, with the date in the patient's time zone so `utcOffset` is right. That is how it
+  is found and removed.
+- **It is deterministic:** the same seed, patient, length and first real reading give the same
+  readings. Seeding again writes the same entries over themselves, adding no copies.
+- **It is gentle on Nightscout:** a day of readings (288) per call, 2 seconds between calls, and
+  after a failure a wait that doubles from 5 seconds up to 5 minutes; 8 failures in a row, or a
+  refusal (400, 401, 403), stop it with `state: "error"`. A 28-day history is 28 calls.
+- **It carries on:** the job is saved in `/config/nightscout-seed.json` after every batch. A
+  restart picks it up where it stopped, and `POST` with the same length after an error carries on
+  from there.
+- **API v1 for this one job.** Nightscout's API v3 creates one document a call; API v1 takes a
+  batch, and removes everything matching `device` in one call. Phantom sends its usual JWT to
+  `POST /api/v1/entries` and `DELETE /api/v1/entries?find[device]=Phantom seed&find[date][$gte]=0`
+  (without a date in it, a v1 query reaches only the last few days). v1 writes are
+  not announced on v3's websocket, so a loop listening there is not sent weeks of old readings.
+  Removing a seed needs the token to have `api:entries:delete`.
 
 ## AndroidAPS
 

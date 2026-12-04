@@ -11,6 +11,11 @@
  * /api/v2/authorization/request/<token> for a short-lived JWT, sent as
  * `Authorization: Bearer <jwt>`. The JWT is renewed before it expires, and once
  * more on a 401.
+ *
+ * One exception uses API v1, with the same JWT: seeding a fresh Nightscout with weeks of past
+ * readings (seed.ts). v1 takes a batch of entries in one call, where v3 takes one document a
+ * call, and its writes are not announced on v3's `/storage` websocket, so a loop listening there
+ * is not sent thousands of old readings. v1 also removes every entry matching a query in one call.
  */
 
 export type Collection =
@@ -147,13 +152,30 @@ export class NightscoutClient {
     apiPath: string,
     opts: { query?: Record<string, string | number>; body?: unknown } = {},
   ): Promise<T> {
+    const body = await this.call<Record<string, unknown> | undefined>(
+      method,
+      `/api/v3${apiPath}`,
+      apiPath,
+      opts,
+    );
+    if (body === undefined) return undefined as T;
+    return ('result' in body ? body['result'] : body) as T;
+  }
+
+  /** One call with the JWT, to any API path; the parsed JSON body (undefined when empty). */
+  private async call<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    fullPath: string,
+    label: string,
+    opts: { query?: Record<string, string | number>; body?: unknown },
+  ): Promise<T> {
     const send = async (jwt: Jwt): Promise<Response> => {
       const headers: Record<string, string> = {
         accept: 'application/json',
         authorization: `Bearer ${jwt.token}`,
       };
       if (opts.body !== undefined) headers['content-type'] = 'application/json';
-      return this.fetchImpl(this.url(`/api/v3${apiPath}`, opts.query), {
+      return this.fetchImpl(this.url(fullPath, opts.query), {
         method,
         headers,
         body: opts.body === undefined ? null : JSON.stringify(opts.body),
@@ -175,11 +197,34 @@ export class NightscoutClient {
       } catch {
         // not JSON
       }
-      throw new NightscoutError(`${method} ${apiPath}: HTTP ${res.status}${detail}`, res.status);
+      throw new NightscoutError(`${method} ${label}: HTTP ${res.status}${detail}`, res.status);
     }
     if (text === '') return undefined as T;
-    const body = JSON.parse(text) as Record<string, unknown>;
-    return ('result' in body ? body['result'] : body) as T;
+    return JSON.parse(text) as T;
+  }
+
+  /**
+   * API v1: stores a batch of entries in one call. Nightscout matches each on its time and type,
+   * so sending the same entries again replaces them instead of adding copies.
+   */
+  async createEntriesV1(entries: readonly object[]): Promise<void> {
+    await this.call('POST', '/api/v1/entries', 'v1 entries', { body: entries });
+  }
+
+  /**
+   * API v1: removes every entry whose `field` equals `value`, however old; the number removed.
+   * A v1 query with no date in it only reaches the last few days (Nightscout 15 removed the
+   * newest 4 days of a 28-day seed), so it carries `date ≥ 0`.
+   */
+  async deleteEntriesV1(field: string, value: string): Promise<number> {
+    const body = await this.call<{ n?: unknown; deletedCount?: unknown } | undefined>(
+      'DELETE',
+      '/api/v1/entries',
+      'v1 entries',
+      { query: { [`find[${field}]`]: value, 'find[date][$gte]': 0 } },
+    );
+    const n = body?.deletedCount ?? body?.n;
+    return typeof n === 'number' ? n : 0;
   }
 
   /** Versions and this token's permissions per collection; also proves URL and token work. */
