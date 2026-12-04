@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Phantom</Name>
+  <Repository>ghcr.io/infusionset/phantom:latest</Repository>
+  <Registry>https://github.com/InfusionSet/Phantom/pkgs/container/phantom</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/InfusionSet/Phantom/issues</Support>
+  <Project>https://github.com/InfusionSet/Phantom</Project>
+  <Overview>A simulated type-1 diabetic patient for bench-testing open-source automated insulin delivery (AndroidAPS, later Loop and Trio). Phantom uploads simulated CGM readings to your Nightscout, reads back what the loop did, and lets you add meals, exercise, stress and other disturbances from a web page. For bench testing only: it is not a medical device and must never be used to make treatment decisions for a person.</Overview>
+  <Category>Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/InfusionSet/Phantom/main/unraid/phantom.xml</TemplateURL>
+  <Icon/>
+  <ExtraParams>--user 99:100</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>A Nightscout site you control, reachable from this server.</Requires>
+  <Config Name="Web UI port" Target="8080" Default="8080" Mode="tcp" Description="Port for Phantom's web page and REST API." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Config folder" Target="/config" Default="/mnt/user/appdata/phantom" Mode="rw" Description="Where Phantom keeps its state." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/phantom</Config>
+  <Config Name="Nightscout URL" Target="NIGHTSCOUT_URL" Default="" Mode="" Description="Your Nightscout site, e.g. https://ns.example.com" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Nightscout token" Target="NIGHTSCOUT_TOKEN" Default="" Mode="" Description="A Nightscout access token (Admin Tools). Use this or the API secret." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Nightscout API secret" Target="NIGHTSCOUT_API_SECRET" Default="" Mode="" Description="The site's API_SECRET, if you are not using a token." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+</Container>
