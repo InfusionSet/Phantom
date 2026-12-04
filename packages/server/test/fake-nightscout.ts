@@ -1,6 +1,7 @@
 /**
  * An in-memory stand-in for Nightscout's API v3, enough for Phantom's client:
- * token exchange, status, lastModified, create, search (sort + limit) and history.
+ * token exchange, status, lastModified, create, search (sort, limit, $eq and $ne filters) and
+ * history; and API v1's batch create and delete of entries, which seeding uses.
  * Used as a `fetch` replacement in tests.
  */
 export interface FakeDoc {
@@ -106,13 +107,16 @@ export class FakeNightscout {
     }
 
     const v3 = /\/api\/v3\/(.*)$/.exec(p);
-    if (v3 === null) return this.json(404, { status: 404 });
+    const v1 = p.endsWith('/api/v1/entries');
+    if (v3 === null && !v1) return this.json(404, { status: 404 });
     const jwt = headers['authorization']?.replace(/^Bearer /, '') ?? '';
     if (!this.liveJwts.has(jwt)) return this.json(401, { status: 401, message: 'Bad token' });
     if (this.failNext !== undefined && this.failNext.count > 0) {
       this.failNext.count--;
       return this.json(this.failNext.status, { status: this.failNext.status, message: 'boom' });
     }
+    if (v1) return this.v1Entries(method, url, body);
+    if (v3 === null) return this.json(404, { status: 404 });
 
     const parts = (v3[1] ?? '').split('/');
     const [collection, second, third] = parts;
@@ -171,9 +175,19 @@ export class FakeNightscout {
     }
     if (method === 'GET' && second === undefined) {
       let result = this.docs(collection).filter((d) => d.isValid !== false);
+      for (const [k, v] of url.searchParams) {
+        const m = /^(.+)\$(eq|ne)$/.exec(k);
+        if (m === null) continue;
+        const [, field = '', op] = m;
+        result = result.filter((d) => (String(d[field]) === v) === (op === 'eq'));
+      }
       const desc = url.searchParams.get('sort$desc');
       if (desc !== null) {
         result = [...result].sort((a, b) => Number(b[desc]) - Number(a[desc]));
+      }
+      const asc = url.searchParams.get('sort');
+      if (asc !== null) {
+        result = [...result].sort((a, b) => Number(a[asc]) - Number(b[asc]));
       }
       const limit = url.searchParams.get('limit');
       if (limit !== null) result = result.slice(0, Number(limit));
@@ -181,4 +195,56 @@ export class FakeNightscout {
     }
     return this.json(404, { status: 404 });
   };
+
+  /** Calls to API v1's /entries since the start. */
+  v1Calls = 0;
+
+  /**
+   * v1 /entries: POST stores an array, replacing an entry with the same date and type (as
+   * Nightscout does); DELETE removes every entry matching `find[field]=value`.
+   */
+  private v1Entries(method: string, url: URL, body: unknown): Response {
+    this.v1Calls += 1;
+    const docs = this.docs('entries');
+    if (method === 'POST') {
+      if (!Array.isArray(body)) return this.json(400, { status: 400, message: 'not an array' });
+      const stored = [];
+      for (const doc of body as Record<string, unknown>[]) {
+        const i = docs.findIndex(
+          (d) => d.isValid !== false && d['date'] === doc['date'] && d['type'] === doc['type'],
+        );
+        const t = this.tick();
+        const s: FakeDoc = {
+          ...doc,
+          identifier: i >= 0 ? (docs[i]?.identifier ?? '') : `id-entries-${docs.length + 1}`,
+          srvModified: t,
+          srvCreated: i >= 0 ? (docs[i]?.srvCreated ?? t) : t,
+        };
+        if (i >= 0) docs[i] = s;
+        else docs.push(s);
+        stored.push(s);
+      }
+      return this.json(200, stored);
+    }
+    if (method === 'DELETE') {
+      const find: [string, string][] = [];
+      // Like Nightscout, a query with no date reaches only the last 4 days.
+      let since = this.clock - 4 * 86_400_000;
+      for (const [k, v] of url.searchParams) {
+        if (k === 'find[date][$gte]') {
+          since = Number(v);
+          continue;
+        }
+        const m = /^find\[([^\]]+)\]$/.exec(k);
+        if (m?.[1] !== undefined) find.push([m[1], v]);
+      }
+      const match = (d: FakeDoc): boolean =>
+        Number(d['date']) >= since && find.every(([k, v]) => String(d[k]) === v);
+      const keep = docs.filter((d) => !match(d));
+      const n = docs.length - keep.length;
+      this.collections.set('entries', keep);
+      return this.json(200, { acknowledged: true, deletedCount: n, n });
+    }
+    return this.json(404, { status: 404 });
+  }
 }

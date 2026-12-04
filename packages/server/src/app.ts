@@ -11,6 +11,8 @@ import type { Engine } from './engine.js';
 import type { StoredDoc } from './nightscout.js';
 import { PatientSimulation } from './patient.js';
 import { registerPatientRoutes } from './patient-routes.js';
+import type { SeedService } from './seed.js';
+import { registerSeedRoutes } from './seed-routes.js';
 import { SettingsError } from './settings.js';
 
 export const SERVER_VERSION = '0.0.0';
@@ -69,7 +71,7 @@ export function summarizeDeviceStatus(d: StoredDoc): Record<string, unknown> {
 export async function buildApp(
   config: Config,
   engine: Engine,
-  opts: { logger?: boolean; aaps?: AapsService } = {},
+  opts: { logger?: boolean; aaps?: AapsService; seed?: SeedService } = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? true });
   registerAuth(app, config.password);
@@ -183,6 +185,7 @@ export async function buildApp(
 
   registerPatientRoutes(app, engine);
   if (opts.aaps !== undefined) registerAapsRoutes(app, opts.aaps);
+  if (opts.seed !== undefined) registerSeedRoutes(app, opts.seed);
 
   if (existsSync(config.webDir)) {
     await app.register(fastifyStatic, { root: config.webDir });

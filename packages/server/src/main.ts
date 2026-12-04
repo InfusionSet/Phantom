@@ -7,6 +7,7 @@ import { NightscoutClient } from './nightscout.js';
 import { NightscoutLink } from './nightscout-link.js';
 import { PatientSimulation } from './patient.js';
 import { Scheduler } from './scheduler.js';
+import { SeedService } from './seed.js';
 import { JsonStore } from './storage.js';
 
 /** CGM readings every 5 minutes, like a real sensor. */
@@ -41,7 +42,14 @@ await engine.load();
 const aaps = new AapsService(client, config.nightscoutUrl, store, config.password);
 await aaps.load();
 
-const app = await buildApp(config, engine, { aaps });
+const seed = new SeedService(client, store, {
+  timeZone: config.timeZone,
+  password: config.password,
+  source: () => ({ seed: engine.settings.simulation.seed, preset: engine.settings.model.preset }),
+});
+await seed.load();
+
+const app = await buildApp(config, engine, { aaps, seed });
 
 const scheduler = new Scheduler(
   TICK_MS,
@@ -52,6 +60,7 @@ const scheduler = new Scheduler(
 const shutdown = (signal: string): void => {
   app.log.info(`${signal}: shutting down`);
   scheduler.stop();
+  void seed.stop();
   void app.close().then(() => process.exit(0));
 };
 process.on('SIGTERM', () => shutdown('SIGTERM'));
