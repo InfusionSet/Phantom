@@ -17,7 +17,6 @@ services:
     environment:
       NIGHTSCOUT_URL: ${NIGHTSCOUT_URL:-}
       NIGHTSCOUT_TOKEN: ${NIGHTSCOUT_TOKEN:-}
-      NIGHTSCOUT_API_SECRET: ${NIGHTSCOUT_API_SECRET:-}
       TZ: ${TZ:-UTC}
     volumes:
       - ./config:/config

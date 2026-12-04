@@ -8,10 +8,11 @@ export interface Config {
   host: string;
   /** Nightscout base URL, e.g. https://ns.example.com. `NIGHTSCOUT_URL`. Unset = run without Nightscout. */
   nightscoutUrl: URL | undefined;
-  /** A Nightscout access token (Admin Tools, subject token). `NIGHTSCOUT_TOKEN`. */
+  /**
+   * A Nightscout access token (Admin Tools: add a subject, copy its token). `NIGHTSCOUT_TOKEN`.
+   * Required with NIGHTSCOUT_URL: Nightscout's API v3 does not accept API_SECRET.
+   */
   nightscoutToken: string | undefined;
-  /** Or the plain Nightscout API_SECRET. `NIGHTSCOUT_API_SECRET`. Sent as its SHA-1, as Nightscout expects. */
-  nightscoutApiSecret: string | undefined;
   /** Where state is kept. `DATA_DIR`, default /config. */
   dataDir: string;
   /** Where the built web UI lives. `WEB_DIR`, default the web package's dist next to this server. */
@@ -49,6 +50,18 @@ export function loadConfig(env: Env, defaultWebDir: string): Config {
     }
   }
 
+  const nightscoutToken = nonEmpty(env['NIGHTSCOUT_TOKEN']);
+  if (nightscoutUrl !== undefined && nightscoutToken === undefined) {
+    throw new ConfigError(
+      'NIGHTSCOUT_URL is set but NIGHTSCOUT_TOKEN is not. Make an access token in Nightscout Admin Tools.',
+    );
+  }
+  if (nonEmpty(env['NIGHTSCOUT_API_SECRET']) !== undefined) {
+    throw new ConfigError(
+      'NIGHTSCOUT_API_SECRET is not used: Nightscout API v3 needs an access token. Set NIGHTSCOUT_TOKEN instead.',
+    );
+  }
+
   const timeZone = nonEmpty(env['TZ']) ?? 'UTC';
   try {
     new Intl.DateTimeFormat('en', { timeZone });
@@ -60,8 +73,7 @@ export function loadConfig(env: Env, defaultWebDir: string): Config {
     port,
     host: nonEmpty(env['HOST']) ?? '0.0.0.0',
     nightscoutUrl,
-    nightscoutToken: nonEmpty(env['NIGHTSCOUT_TOKEN']),
-    nightscoutApiSecret: nonEmpty(env['NIGHTSCOUT_API_SECRET']),
+    nightscoutToken,
     dataDir: path.resolve(nonEmpty(env['DATA_DIR']) ?? '/config'),
     webDir: path.resolve(nonEmpty(env['WEB_DIR']) ?? defaultWebDir),
     timeZone,
@@ -75,7 +87,6 @@ export function describeConfig(c: Config): Record<string, unknown> {
     host: c.host,
     nightscoutUrl: c.nightscoutUrl?.origin ?? null,
     nightscoutToken: c.nightscoutToken === undefined ? 'unset' : 'set',
-    nightscoutApiSecret: c.nightscoutApiSecret === undefined ? 'unset' : 'set',
     dataDir: c.dataDir,
     timeZone: c.timeZone,
   };

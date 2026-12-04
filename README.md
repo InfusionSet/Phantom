@@ -13,13 +13,18 @@ stress, illness, site problems and other disturbances, including carbs the loop 
 > make treatment decisions for a person, and never point a loop that doses a real person at a
 > Nightscout site that Phantom writes to.
 
-**Status:** early. The container, web page, Nightscout client and build pipeline are in place;
-the patient model is being written now.
+**Status:** early. The container, web page, REST API ([docs/api.md](docs/api.md)) and Nightscout
+link are in place; the patient model is being written now, so Phantom makes no readings yet.
 
 ## Run it
 
-You need a Nightscout site you control, and an access token for it (Nightscout Admin Tools) or
-its `API_SECRET`.
+You need a Nightscout site you control and an access token for it. In Nightscout's Admin Tools:
+
+1. Add a role `phantom` with the permissions `api:entries:create`, `api:treatments:create` and
+   `*:*:read` (Nightscout's built-in roles can't create CGM entries).
+2. Add a subject `phantom` with that role, and copy its access token.
+
+Phantom uses Nightscout's API v3, which does not accept `API_SECRET`.
 
 ### Docker
 
@@ -55,8 +60,7 @@ own time zone to the container.
 | Variable                | Default   | What it is                                                                   |
 | ----------------------- | --------- | ---------------------------------------------------------------------------- |
 | `NIGHTSCOUT_URL`        | (none)    | Your Nightscout site. Without it Phantom runs on its own and uploads nothing. |
-| `NIGHTSCOUT_TOKEN`      | (none)    | A Nightscout access token.                                                   |
-| `NIGHTSCOUT_API_SECRET` | (none)    | The site's API_SECRET, if you don't use a token.                             |
+| `NIGHTSCOUT_TOKEN`      | (none)    | A Nightscout access token. Required with `NIGHTSCOUT_URL`.                 |
 | `TZ`                    | `UTC`     | The patient's time zone, e.g. `Europe/London`.                               |
 | `PORT`                  | `8080`    | Port for the web page and REST API inside the container.                     |
 | `DATA_DIR`              | `/config` | Where state is kept. Mount a volume here.                                    |
@@ -79,6 +83,7 @@ npm ci
 npm run check        # lint, format check, typecheck, tests, build
 npm run dev:server   # API on :8080 (set DATA_DIR to a local folder)
 npm run dev:web      # web page on Vite's port, proxying /api to :8080
+npx tsx packages/server/test/fake-nightscout-server.ts   # a fake Nightscout on :1337 to try Phantom against
 docker build -t phantom .
 ```
 
