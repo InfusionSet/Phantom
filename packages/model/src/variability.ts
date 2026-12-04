@@ -356,20 +356,19 @@ export class Variability {
   /**
    * Change the strengths, the pattern or single settings while running. The random streams
    * and the walks' positions carry on; nothing is re-drawn except a pattern newly set to 'draw'.
+   * With `replace`, the options given are the whole set; otherwise they are merged in.
    */
-  configure(options: VariabilityOptions): void {
-    const prevPattern = this.options.pattern;
-    this.options = {
-      ...this.options,
-      ...options,
-      sources: options.sources ?? this.options.sources ?? {},
-    };
-    if (options.level !== undefined) {
+  configure(options: VariabilityOptions, replace = false): void {
+    const prevPattern = this.options.pattern ?? 'draw';
+    this.options = replace
+      ? { ...options, sources: { ...options.sources } }
+      : { ...this.options, ...options, sources: options.sources ?? this.options.sources ?? {} };
+    if (!replace && options.level !== undefined) {
       if (options.drift === undefined) delete this.options.drift;
       if (options.chaos === undefined) delete this.options.chaos;
     }
     this.applyOptions();
-    if (options.pattern !== undefined && options.pattern !== prevPattern) {
+    if ((options.pattern ?? (replace ? 'draw' : prevPattern)) !== prevPattern) {
       this.patternDrawn = false;
       this.choosePattern();
     } else {

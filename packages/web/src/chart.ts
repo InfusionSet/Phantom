@@ -8,6 +8,8 @@ export const COLORS = {
   announced: '#2b8a3e',
   insulin: '#7048e8',
   carbs: '#2b8a3e',
+  /** a disturbance the body drew by itself */
+  body: '#f4b183',
   range: 'rgba(47, 158, 68, 0.08)',
 };
 
@@ -143,7 +145,7 @@ export class GlucoseChart {
     for (const t of h.loop.treatments) {
       const at = treatmentTime(t);
       // Phantom's own announcements are already in the top lane.
-      if (at === undefined || t.app === 'Phantom') continue;
+      if (at === undefined || t.app?.toLowerCase() === 'phantom') continue;
       if (t.insulin !== undefined && t.insulin > 0) {
         this.marker(
           u,
@@ -160,6 +162,7 @@ export class GlucoseChart {
 }
 
 export function eventColor(e: PhantomEvent): string {
+  if (e.source === 'random') return COLORS.body;
   return e.announced ? COLORS.announced : COLORS.hidden;
 }
 

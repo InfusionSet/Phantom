@@ -1,9 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig, type Config } from './config.js';
-import { Engine, StubSimulation } from './engine.js';
+import { Engine } from './engine.js';
 import { NightscoutClient } from './nightscout.js';
 import { NightscoutLink } from './nightscout-link.js';
+import { PatientSimulation } from './patient.js';
 import { Scheduler } from './scheduler.js';
 import { JsonStore } from './storage.js';
 
@@ -33,7 +34,7 @@ const client =
     ? new NightscoutClient(config.nightscoutUrl, config.nightscoutToken)
     : undefined;
 const link = new NightscoutLink(client, store);
-const engine = new Engine(store, link, new StubSimulation(), config.timeZone);
+const engine = new Engine(store, link, new PatientSimulation(config.timeZone), config.timeZone);
 await engine.load();
 
 const app = await buildApp(config, engine);

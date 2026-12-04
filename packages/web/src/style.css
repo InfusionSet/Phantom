@@ -213,7 +213,8 @@ button.danger {
   margin-top: 8px;
 }
 
-form#settings {
+form#settings,
+form#body {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -306,4 +307,40 @@ th {
 .toast.error {
   background: var(--danger);
   color: #fff;
+}
+
+.banner {
+  background: var(--hidden);
+  color: #fff;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 4px 8px;
+}
+
+h3.group {
+  margin: 16px 0 8px;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+h3.group:first-child {
+  margin-top: 0;
+}
+
+.inforce {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inforce li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
 }

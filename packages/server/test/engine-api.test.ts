@@ -8,8 +8,8 @@ import { loadConfig } from '../src/config.js';
 import {
   directionFor,
   Engine,
-  StubSimulation,
   utcOffsetMinutes,
+  type ApplyResult,
   type PhantomEvent,
   type Simulation,
 } from '../src/engine.js';
@@ -26,12 +26,13 @@ class ScriptedSimulation implements Simulation {
   reset(): void {
     // scripted
   }
-  apply(e: PhantomEvent): boolean {
+  apply(e: PhantomEvent): ApplyResult {
     this.applied.push(e);
-    return true;
+    return { applied: true, modelId: `m${this.applied.length}` };
   }
-  step(): number | undefined {
-    return this.values.shift();
+  step(): { sgv: number } | undefined {
+    const v = this.values.shift();
+    return v === undefined ? undefined : { sgv: v };
   }
 }
 
@@ -112,7 +113,12 @@ describe('engine and REST API', () => {
     const entries = ns.docs('entries');
     expect(entries.map((e) => e['sgv'])).toEqual([100, 108, 120]);
     expect(entries.map((e) => e['direction'])).toEqual(['NONE', 'FortyFiveUp', 'SingleUp']);
-    expect(entries[0]).toMatchObject({ type: 'sgv', app: 'Phantom', device: 'Phantom' });
+    expect(entries[0]).toMatchObject({
+      type: 'sgv',
+      app: 'phantom',
+      device: 'Dexcom G6',
+      simulated: true,
+    });
 
     const state = (await app.inject({ url: '/api/state' })).json<{
       latest: { sgv: number };
@@ -125,31 +131,32 @@ describe('engine and REST API', () => {
   it('writes announced carbs to Nightscout and keeps unannounced carbs to itself', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/api/actions/carbs-announced',
+      url: '/api/actions/meal',
       payload: { params: { grams: 45 } },
     });
     expect(res.statusCode).toBe(201);
     const announced = res.json<PhantomEvent>();
     expect(announced.nightscoutId).toBeDefined();
+    expect(announced.modelId).toBe('m1');
     expect(ns.docs('treatments')[0]).toMatchObject({
       eventType: 'Carb Correction',
       carbs: 45,
-      app: 'Phantom',
+      app: 'phantom',
     });
 
     const hidden = await app.inject({
       method: 'POST',
-      url: '/api/actions/carbs-unannounced',
+      url: '/api/actions/carbs',
       payload: { params: { grams: 30 } },
     });
     expect(hidden.statusCode).toBe(201);
     expect(ns.docs('treatments')).toHaveLength(1);
-    expect(sim.applied.map((e) => e.kind)).toEqual(['carbs-announced', 'carbs-unannounced']);
+    expect(sim.applied.map((e) => e.kind)).toEqual(['meal', 'carbs']);
 
     const events = (await app.inject({ url: '/api/events' })).json<PhantomEvent[]>();
     expect(events.map((e) => [e.kind, e.announced])).toEqual([
-      ['carbs-announced', true],
-      ['carbs-unannounced', false],
+      ['meal', true],
+      ['carbs', false],
     ]);
   });
 
@@ -201,17 +208,14 @@ describe('engine and REST API', () => {
 
   it('lists the action catalogue and checks Nightscout', async () => {
     const actions = (await app.inject({ url: '/api/actions' })).json<{ kind: string }[]>();
-    expect(actions.map((a) => a.kind)).toContain('carbs-unannounced');
+    expect(actions.map((a) => a.kind)).toContain('carbs');
     const check = (await app.inject({ method: 'POST', url: '/api/nightscout/check' })).json<{
       serverVersion: string;
     }>();
     expect(check.serverVersion).toBe('15.0.0');
   });
 
-  it('reports the stub model as not ready', async () => {
-    const stub = new Engine(store, link, new StubSimulation(), 'UTC');
-    expect(stub.modelReady).toBe(false);
-    const ev = await stub.act('stress', {});
-    expect(ev.applied).toBe(false);
+  it('says no to cancelling what a patient without cancel cannot cancel', async () => {
+    expect(await engine.cancel('e1')).toBe(false);
   });
 });

@@ -1,18 +1,28 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ActionError, findAction, validateParams } from './actions.js';
 import type { NightscoutLink } from './nightscout-link.js';
 import type { Direction, SgvEntry, StoredDoc } from './nightscout.js';
 import { applySettingsPatch, withDefaults, type Settings } from './settings.js';
 import type { JsonStore } from './storage.js';
+import { utcOffsetMinutes } from './time.js';
 
-/** One CGM reading Phantom produced. */
+export { utcOffsetMinutes };
+
+/** The `app` field on everything Phantom writes to Nightscout. */
+export const APP_NAME = 'phantom';
+
+/** One CGM reading Phantom produced, with the plasma glucose behind it. */
 export interface Reading {
   date: number;
   sgv: number;
   direction: Direction;
+  plasma?: number;
 }
 
-/** Something Phantom did to the patient: a button press, an API call, or (later) a random disturbance. */
+/**
+ * Something that happened to the patient: a button press or API call (`user`), or a
+ * disturbance the body drew by itself (`random`).
+ */
 export interface PhantomEvent {
   id: string;
   kind: string;
@@ -23,8 +33,10 @@ export interface PhantomEvent {
   /** Written to Nightscout, so the loop knows about it. */
   announced: boolean;
   source: 'user' | 'random';
-  /** Whether the patient model acted on it (false while the model is a stub). */
+  /** Whether the patient model acted on it. */
   applied: boolean;
+  /** The model's id for a disturbance or sensor fault, to cancel it by. */
+  modelId?: string;
   /** The Nightscout treatment id, for announced events that were written. */
   nightscoutId?: string;
   /** Why an announced event did not reach Nightscout, if it did not. */
@@ -37,30 +49,35 @@ export interface LoopInputs {
   profile: StoredDoc | undefined;
 }
 
-/**
- * The patient. The real one is the model package; until it lands the server runs
- * the stub below, which produces no readings and ignores events.
- */
-export interface Simulation {
-  /** false for the stub: the UI says the model is not in yet. */
-  readonly ready: boolean;
-  reset(seed: number, now: number): void;
-  apply(event: PhantomEvent): boolean;
-  /** Advances the body to `now` and returns the CGM's reading (mg/dL), or undefined for none. */
-  step(now: number, loop: LoopInputs): number | undefined;
+export interface ApplyResult {
+  applied: boolean;
+  modelId?: string;
 }
 
-export class StubSimulation implements Simulation {
-  readonly ready = false;
-  reset(): void {
-    // nothing to reset
-  }
-  apply(): boolean {
-    return false;
-  }
-  step(): number | undefined {
-    return undefined;
-  }
+/** A disturbance or sensor event the body or sensor started by itself. */
+export interface BodyEvent {
+  id: string;
+  kind: string;
+  at: number;
+  params: Record<string, number | string>;
+}
+
+/** The patient as the engine drives it; the real one is PatientSimulation. */
+export interface Simulation {
+  readonly ready: boolean;
+  reset(settings: Settings, now: number): void;
+  /** Settings changed (patient, variability, insulin source, sensor). */
+  configure?(settings: Settings, now: number, loop: LoopInputs): void;
+  apply(event: PhantomEvent, now: number, loop: LoopInputs): ApplyResult;
+  cancel?(id: string, now: number, loop: LoopInputs): boolean;
+  /**
+   * Advances the body to `now` and returns the CGM's newest reading (mg/dL; null in a sensor
+   * gap), or undefined when there is no new one.
+   */
+  step(now: number, loop: LoopInputs): { sgv: number | null; plasma?: number } | undefined;
+  bodyEvents?(): BodyEvent[];
+  save?(): unknown;
+  load?(saved: unknown, settings: Settings): boolean;
 }
 
 const READINGS_KEEP_MS = 7 * 24 * 3_600_000;
@@ -78,29 +95,17 @@ export function directionFor(perMinute: number): Direction {
   return 'DoubleDown';
 }
 
-/** Minutes east of UTC for `timeZone` at `date`, as Nightscout's `utcOffset` wants. */
-export function utcOffsetMinutes(timeZone: string, date: number): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-  }).formatToParts(new Date(date));
-  const get = (t: string): number => Number(parts.find((p) => p.type === t)?.value);
-  const asUtc = Date.UTC(
-    get('year'),
-    get('month') - 1,
-    get('day'),
-    get('hour'),
-    get('minute'),
-    get('second'),
-  );
-  return Math.round((asUtc - Math.floor(date / 1000) * 1000) / 60_000);
+/** A UUID made from the run and the reading's time, so sending a reading twice changes nothing. */
+export function readingIdentifier(seed: number, patient: string, date: number): string {
+  const h = createHash('sha1').update(`phantom:${patient}:${seed}:${date}`).digest('hex');
+  const variant = ((parseInt(h.slice(16, 18), 16) & 0x3f) | 0x80).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(18, 20)}-${h.slice(20, 32)}`;
 }
+
+const BODY_LABELS: Record<string, string> = {
+  compression: 'Compression low',
+  dropout: 'Sensor dropout',
+};
 
 export class Engine {
   settings: Settings = withDefaults(undefined);
@@ -111,7 +116,7 @@ export class Engine {
   constructor(
     private readonly store: JsonStore,
     readonly link: NightscoutLink,
-    private readonly sim: Simulation,
+    readonly sim: Simulation,
     private readonly timeZone: string,
     private readonly now: () => number = Date.now,
   ) {}
@@ -121,11 +126,23 @@ export class Engine {
     this.readings = (await this.store.read<Reading[]>('readings')) ?? [];
     this.events = (await this.store.read<PhantomEvent[]>('events')) ?? [];
     await this.link.load();
-    this.sim.reset(this.settings.simulation.seed, this.now());
+    const saved = await this.store.read<unknown>('patient');
+    if (!(this.sim.load?.(saved, this.settings) ?? false)) {
+      this.sim.reset(this.settings, this.now());
+    }
   }
 
   get modelReady(): boolean {
     return this.sim.ready;
+  }
+
+  loopInputs(): LoopInputs {
+    return { treatments: this.link.getTreatments(), profile: this.link.getProfile() };
+  }
+
+  private async saveModel(): Promise<void> {
+    const state = this.sim.save?.();
+    if (state !== undefined) await this.store.write('patient', state);
   }
 
   /** One scheduler tick: advance the patient, send its reading, read the loop back. */
@@ -133,35 +150,69 @@ export class Engine {
     this.lastTickAt = at;
     const ns = this.settings.nightscout;
 
+    // read first, so a bolus the loop gave since the last tick reaches the patient now
+    if (ns.readBack) await this.link.pull();
+
     if (this.settings.simulation.running) {
-      const loop: LoopInputs = {
-        treatments: this.link.getTreatments(),
-        profile: this.link.getProfile(),
-      };
-      const sgv = this.sim.step(at, loop);
-      if (sgv !== undefined) {
-        const reading = this.addReading(at, sgv);
+      const r = this.sim.step(at, this.loopInputs());
+      this.collectBodyEvents();
+      if (r !== undefined && r.sgv !== null) {
+        const reading = this.addReading(at, r.sgv, r.plasma);
         await this.store.write('readings', this.readings);
         if (ns.upload) await this.link.enqueue([this.toEntry(reading)]);
       }
+      await this.saveModel();
     }
 
     if (ns.upload) await this.link.flush();
-    if (ns.readBack) await this.link.pull();
   }
 
-  private addReading(at: number, sgv: number): Reading {
-    const value = Math.round(Math.min(400, Math.max(39, sgv)));
+  private collectBodyEvents(): void {
+    const body = this.sim.bodyEvents?.() ?? [];
+    if (body.length === 0) return;
+    for (const b of body) {
+      this.pushEvent({
+        id: randomUUID(),
+        kind: b.kind,
+        label: findAction(b.kind)?.label ?? BODY_LABELS[b.kind] ?? b.kind,
+        at: b.at,
+        params: b.params,
+        announced: false,
+        source: 'random',
+        applied: true,
+        modelId: b.id,
+      });
+    }
+    void this.store.write('events', this.events);
+  }
+
+  private pushEvent(e: PhantomEvent): void {
+    this.events.push(e);
+    if (this.events.length > EVENTS_KEEP) this.events.splice(0, this.events.length - EVENTS_KEEP);
+  }
+
+  private addReading(at: number, sgv: number, plasma: number | undefined): Reading {
+    const value = Math.round(Math.min(401, Math.max(39, sgv)));
     const prev = this.readings.at(-1);
     const direction =
       prev === undefined || at - prev.date > 15 * 60_000
         ? 'NONE'
         : directionFor((value - prev.sgv) / ((at - prev.date) / 60_000));
-    const reading: Reading = { date: at, sgv: value, direction };
+    const reading: Reading = {
+      date: at,
+      sgv: value,
+      direction,
+      ...(plasma !== undefined ? { plasma: Math.round(plasma * 10) / 10 } : {}),
+    };
     this.readings.push(reading);
     const oldest = at - READINGS_KEEP_MS;
     while ((this.readings[0]?.date ?? Infinity) < oldest) this.readings.shift();
     return reading;
+  }
+
+  private patientName(): string {
+    const m = this.settings.model;
+    return m.preset === 'custom' ? `custom ${m.weight} kg` : m.preset;
   }
 
   private toEntry(r: Reading): SgvEntry {
@@ -172,8 +223,12 @@ export class Engine {
       dateString: new Date(r.date).toISOString(),
       direction: r.direction,
       device: this.settings.nightscout.deviceName,
-      app: 'Phantom',
+      app: APP_NAME,
+      identifier: readingIdentifier(this.settings.simulation.seed, this.patientName(), r.date),
       utcOffset: utcOffsetMinutes(this.timeZone, r.date),
+      simulated: true,
+      patient: this.patientName(),
+      seed: this.settings.simulation.seed,
     };
   }
 
@@ -201,11 +256,21 @@ export class Engine {
       }
     }
 
-    event.applied = this.sim.apply(event);
-    this.events.push(event);
-    if (this.events.length > EVENTS_KEEP) this.events.splice(0, this.events.length - EVENTS_KEEP);
+    const result = this.sim.apply(event, at, this.loopInputs());
+    event.applied = result.applied;
+    if (result.modelId !== undefined) event.modelId = result.modelId;
+    this.collectBodyEvents();
+    this.pushEvent(event);
     await this.store.write('events', this.events);
+    await this.saveModel();
     return event;
+  }
+
+  /** End a disturbance or sensor fault early, by the model's id. */
+  async cancel(modelId: string): Promise<boolean> {
+    const ok = this.sim.cancel?.(modelId, this.now(), this.loopInputs()) ?? false;
+    if (ok) await this.saveModel();
+    return ok;
   }
 
   /** The Nightscout treatment for an announced event. */
@@ -214,32 +279,41 @@ export class Engine {
       date: e.at,
       created_at: new Date(e.at).toISOString(),
       utcOffset: utcOffsetMinutes(this.timeZone, e.at),
-      app: 'Phantom',
+      app: APP_NAME,
       enteredBy: 'Phantom',
       notes: `Phantom ${e.label} (${e.id})`,
     };
-    if (e.kind === 'carbs-announced') {
+    if (e.kind === 'meal') {
       return { ...base, eventType: 'Carb Correction', carbs: e.params['grams'] };
     }
     return { ...base, eventType: 'Note' };
   }
 
   async updateSettings(patch: unknown): Promise<Settings> {
-    const next = applySettingsPatch(this.settings, patch);
-    const reseed = next.simulation.seed !== this.settings.simulation.seed;
+    const prev = this.settings;
+    const next = applySettingsPatch(prev, patch);
     this.settings = next;
     await this.store.write('settings', this.settings);
-    if (reseed) this.sim.reset(this.settings.simulation.seed, this.now());
+    const changed =
+      JSON.stringify(prev.model) !== JSON.stringify(next.model) ||
+      prev.simulation.seed !== next.simulation.seed;
+    if (changed) {
+      if (this.sim.configure) this.sim.configure(next, this.now(), this.loopInputs());
+      else if (prev.simulation.seed !== next.simulation.seed) this.sim.reset(next, this.now());
+      this.collectBodyEvents();
+      await this.saveModel();
+    }
     return this.settings;
   }
 
   /** Starts the patient over from the seed, forgetting readings and events. */
   async reset(): Promise<void> {
-    this.sim.reset(this.settings.simulation.seed, this.now());
+    this.sim.reset(this.settings, this.now());
     this.readings = [];
     this.events = [];
     await this.store.write('readings', this.readings);
     await this.store.write('events', this.events);
+    await this.saveModel();
   }
 
   getReadings(since = 0): Reading[] {

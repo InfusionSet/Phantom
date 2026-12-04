@@ -6,6 +6,7 @@
     <title>Phantom</title>
   </head>
   <body>
+    <div class="banner">Simulated patient: not a real sensor.</div>
     <header>
       <div class="title">
         <h1>Phantom</h1>
@@ -31,17 +32,33 @@
         </div>
         <div id="chart"></div>
         <ul class="legend">
-          <li><i style="background: #e8590c"></i>Phantom did it, the loop was not told</li>
-          <li><i style="background: #2b8a3e"></i>Phantom did it and told the loop</li>
+          <li><i style="background: #e8590c"></i>Done by hand, the loop was not told</li>
+          <li><i style="background: #f4b183"></i>The body did it by itself</li>
+          <li><i style="background: #2b8a3e"></i>Done by hand and told the loop</li>
           <li><i style="background: #7048e8"></i>Insulin the loop gave</li>
           <li><i style="background: #2b8a3e"></i>Carbs the loop recorded</li>
         </ul>
         <dl id="loop" class="inline"></dl>
       </section>
 
+      <section class="card">
+        <h2>The patient now</h2>
+        <dl id="truth"></dl>
+      </section>
+
+      <section class="card">
+        <h2>In force</h2>
+        <ul id="inforce" class="inforce"></ul>
+      </section>
+
       <section class="card wide">
         <h2>Do something to the patient</h2>
-        <div id="actions" class="actions"></div>
+        <div id="actions"></div>
+      </section>
+
+      <section class="card">
+        <h2>Patient and body</h2>
+        <form id="body"></form>
       </section>
 
       <section class="card">
@@ -56,7 +73,7 @@
       </section>
 
       <section class="card wide">
-        <h2>What Phantom did</h2>
+        <h2>What happened</h2>
         <table id="events">
           <thead>
             <tr>
@@ -64,7 +81,7 @@
               <th>Event</th>
               <th>Details</th>
               <th>Loop told?</th>
-              <th>Model</th>
+              <th>Who</th>
             </tr>
           </thead>
           <tbody></tbody>

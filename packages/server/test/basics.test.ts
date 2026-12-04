@@ -127,7 +127,7 @@ describe('settings', () => {
 
   it('fills a partial saved file from the defaults', () => {
     expect(withDefaults({ simulation: { running: true, seed: 3 } }).nightscout.deviceName).toBe(
-      'Phantom',
+      'Dexcom G6',
     );
   });
 });
@@ -139,17 +139,24 @@ describe('actions', () => {
     for (const a of ACTIONS) expect(() => validateParams(a, {})).not.toThrow();
   });
 
-  it('include both announced and unannounced carbs', () => {
-    expect(findAction('carbs-announced')?.announced).toBe(true);
-    expect(findAction('carbs-unannounced')?.announced).toBe(false);
+  it('announce only the announced meal', () => {
+    expect(ACTIONS.filter((a) => a.announced).map((a) => a.kind)).toEqual(['meal']);
+    expect(findAction('carbs')?.announced).toBe(false);
+  });
+
+  it('leave a blank optional size out, for the body to draw', () => {
+    const stress = findAction('stress');
+    if (stress === undefined) throw new Error('missing');
+    expect(validateParams(stress, {})).toEqual({});
+    expect(validateParams(stress, { minutes: '90', severity: '' })).toEqual({ minutes: 90 });
   });
 
   it('check parameter ranges and options', () => {
-    const meal = findAction('carbs-unannounced');
+    const meal = findAction('carbs');
     if (meal === undefined) throw new Error('missing');
-    expect(validateParams(meal, { grams: 60 })).toEqual({ grams: 60, speed: 'medium' });
+    expect(validateParams(meal, { grams: 60 })).toEqual({ grams: 60, type: 'mixed' });
     expect(() => validateParams(meal, { grams: 999 })).toThrow(ActionError);
-    expect(() => validateParams(meal, { speed: 'instant' })).toThrow(ActionError);
+    expect(() => validateParams(meal, { type: 'instant' })).toThrow(ActionError);
     expect(() => validateParams(meal, { colour: 'red' })).toThrow(ActionError);
   });
 });
