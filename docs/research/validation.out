@@ -1,0 +1,90 @@
+Reference adult: 70 kg, basal 0.8 U/h; ks=0.4250 egp0=0.0149 vg=0.173 ag=0.8
+  correction test ISF = 50.0 mg/dL/U; meal test CR = 10.0 g/U
+  basal plasma insulin 11.5 mU/L; EGP suppressed 25 % at basal; zero-insulin plateau 341 mg/dL
+Published parameters, ks only (0.490): ISF = 65.2, CR = 12.2
+
+V1 basal only from 100
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   100   100   100   100   100   100   100   100   100   100   100    min 100 at 0, max 100 at 0
+
+V2 basal only from 180 (drift under a correct basal)
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    180   178   176   174   173   170   167   163   159   155   152   146    min 146 at 480, max 180 at 0
+
+V3 1 U bolus from 150
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    150   149   147   144   140   131   122   110   105   102   101   101    min 101 at 471, max 150 at 0
+
+V4 1.6 U bolus from 180 (the correction test)
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    180   178   174   168   161   146   132   113   104   100    99    99    min 99 at 417, max 180 at 0
+
+V5 30 g mixed carbs, no bolus
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   110   129   149   168   195   208   213   206   196   187   172    min 100 at 0, max 214 at 162
+
+V6 30 g mixed carbs + 3 U at 0
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   110   126   140   148   151   143   123   110   105   103   102    min 100 at 0, max 152 at 79
+
+V7 60 g high-fat meal + 6 U at 0
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   106   114   118   119   112   101    89    91    98   107   119    min 89 at 200, max 119 at 56
+
+V8 basal stopped at 0
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   100   100   100   101   105   111   132   160   191   219   263    min 100 at 0, max 263 at 480
+
+V9 basal stopped for 60 min
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   100   100   100   101   105   110   120   125   126   126   123    min 100 at 0, max 126 at 306
+
+V10 basal doubled at 0, no counter-regulation
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   100   100   100    99    95    89    74    62    54    49    45    min 45 at 480, max 100 at 0
+
+V10b basal doubled at 0, counter-regulation rho=2
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   100   100   100    99    95    89    74    63    60    59    58    min 58 at 480, max 100 at 0
+
+V11 15 g glucose from 60
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL     60    78   100   115   124   132   133   132   130   128   126   123    min 60 at 0, max 133 at 123
+
+V12 45 min moderate exercise from minute 30, start 140
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    140   139   139   119    98    77    74    71    70    71    72    75    min 70 at 238, max 140 at 0
+
+V13 dawn: sensitivity dips 25 % between minutes 120 and 420
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   100   100   100   100   100   100   102   111   119   119   114    min 100 at 0, max 120 at 329
+
+V14 mirror core: 30 g + 3 U at 0 (ISF 50, CR 10)
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    100   106   116   124   129   132   129   118   109   104   102   100    min 100 at 0, max 132 at 87
+
+V15 mirror core with loop curve exp-rapid: 1 U bolus from 150 (ISF 50)
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    150   149   146   143   139   130   122   110   103   100    99    99    min 99 at 480, max 150 at 0
+
+V15 mirror core with loop curve exp-ultra-rapid: 1 U bolus from 150 (ISF 50)
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    150   148   144   139   134   124   115   105   101   100    99    99    min 99 at 480, max 150 at 0
+
+V15 mirror core with loop curve bilinear-3h: 1 U bolus from 150 (ISF 50)
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    150   149   147   142   136   121   109    99    99    99    99    99    min 99 at 180, max 150 at 0
+
+V16 1 U bolus from 150, insulin faster-aspart (tmaxI 48)
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    150   149   147   143   139   128   119   108   104   102   101   101    min 101 at 414, max 150 at 0
+
+V16 1 U bolus from 150, insulin ultra-rapid-lispro (tmaxI 42)
+  min        0    15    30    45    60    90   120   180   240   300   360   480
+  mg/dL    150   149   146   142   137   126   117   106   103   102   102   102    min 102 at 367, max 150 at 0
+
+V17 sensor seed 1: gain 0.999 offset -4.3  MARD against plasma over 24 h = 6.8 %
+V17 sensor seed 2: gain 1.000 offset -4.1  MARD against plasma over 24 h = 7.7 %
+V17 sensor seed 3: gain 0.968 offset -7.9  MARD against plasma over 24 h = 10.3 %
+V17 first 12 readings, seed 1: 95 91 89 88 91 88 84 82 79 80 84 92
+V18 SplitMix64 seed 1, first three u64: 910a2dec89025cc1 beeb8da1658eec67 f893a2eefb32555e
