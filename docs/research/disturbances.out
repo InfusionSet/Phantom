@@ -1,0 +1,24 @@
+Each disturbance alone: reference adult, fasting at 100 mg/dL on 0.8 U/h, no loop; starts at minute 60
+disturbance            length  severity | peak change mg/dL   at minute | change at +2 h  +4 h  +8 h  +12 h
+stress                120 min    1.0    |        +33            126 |      +32    +24   +19    +15
+stress                120 min    1.5    |        +52            126 |      +51    +37   +29    +22
+liver                  60 min    1.0    |        +26             53 |      +23    +21   +16    +12
+liver                  60 min    1.5    |        +40             53 |      +35    +31   +24    +18
+illness              1440 min    1.0    |       +110           1440 |      +12    +35   +71    +92
+activity               30 min    1.0    |        -17            223 |      -16    -17   -15    -12
+exercise               45 min    1.0    |        -45             45 |      -39    -33   -25    -21
+weak_site             480 min    1.0    |        +59            637 |       +2    +14   +47    +57
+weak_site             480 min    1.5    |        +87            604 |       +3    +22   +73    +79
+snack                  6.5 g           |        +28            152 |      +27    +26   +20    +16
+snack                 15.0 g           |        +64            150 |      +63    +60   +47    +36
+missed_meal           30.0 g           |       +114            162 |     +108   +106   +72    +55
+
+The daily pattern alone (depth 0.31, no dawn, no walks): sensitivity factor by period and fasting glucose on the flat basal, third day
+class share | morning afternoon evening+night | glucose min-max mg/dL, at 08:00 / 14:00 / 22:00 / 03:00
+hhh   0.10  |   1.00     1.00       1.00     | 100-100, 100 / 100 / 100 / 100
+hhl   0.05  |   1.20     1.20       0.83     | 74-132, 94 / 75 / 108 / 129
+hlh   0.05  |   1.11     0.77       1.11     | 78-124, 78 / 107 / 97 / 84
+hll   0.10  |   1.32     0.91       0.91     | 71-122, 77 / 90 / 111 / 121
+lhh   0.20  |   0.78     1.13       1.13     | 77-127, 112 / 104 / 80 / 77
+lhl   0.20  |   0.92     1.34       0.92     | 71-119, 115 / 80 / 94 / 106
+llh   0.30  |   0.86     0.86       1.24     | 73-130, 100 / 122 / 83 / 73

@@ -1,0 +1,5 @@
+adult-average      70 kg   0.8 U/h ISF   50 CR  10 -> ks=0.4252 egp0=0.0149 vg=0.173  achieved ISF 50.0 CR 10.0
+adult-sensitive    60 kg  0.45 U/h ISF   90 CR  16 -> ks=0.6533 egp0=0.0149 vg=0.173  achieved ISF 90.0 CR 16.0
+adult-resistant   100 kg   1.8 U/h ISF   22 CR   5 -> ks=0.2541 egp0=0.0141 vg=0.143  achieved ISF 22.0 CR 5.0
+teen               55 kg   1.0 U/h ISF   40 CR   8 -> ks=0.2823 egp0=0.0159 vg=0.217  achieved ISF 40.0 CR 8.0
+child              30 kg  0.35 U/h ISF  110 CR  20 -> ks=0.5055 egp0=0.0184 vg=0.260  achieved ISF 136.6 CR 20.0  AT A BOUND
