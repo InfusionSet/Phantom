@@ -2,105 +2,213 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f3f4f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0f14" media="(prefers-color-scheme: dark)" />
     <title>Phantom</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%237c5cff' fill-rule='evenodd' d='M12 2a8 8 0 0 0-8 8v11.5l2.7-2 2.6 2 2.7-2 2.7 2 2.6-2 2.7 2V10a8 8 0 0 0-8-8ZM9 8.6a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z'/%3E%3C/svg%3E"
+    />
   </head>
-  <body>
-    <div class="banner">Simulated patient: not a real sensor.</div>
-    <header>
-      <div class="title">
-        <h1>Phantom</h1>
-        <span id="status" class="pill">…</span>
+  <body data-tab="watch">
+    <header class="top">
+      <div class="brand">
+        <svg class="ghost" viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
+          <path
+            fill="currentColor"
+            fill-rule="evenodd"
+            d="M12 2a8 8 0 0 0-8 8v11.5l2.7-2 2.6 2 2.7-2 2.7 2 2.6-2 2.7 2V10a8 8 0 0 0-8-8ZM9 8.6a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"
+          />
+        </svg>
+        <div>
+          <h1>Phantom</h1>
+          <p>A simulated patient. Bench testing only.</p>
+        </div>
       </div>
-      <div class="controls">
-        <button id="start" type="button">Start</button>
-        <button id="pause" type="button">Pause</button>
-        <button id="reset" type="button" class="danger">Reset</button>
+      <div class="sim">
+        <span id="sim-state" class="sim-state">…</span>
+        <button id="sim-toggle" type="button" hidden>Pause</button>
       </div>
     </header>
-    <div id="notice" class="notice" hidden></div>
-    <main>
-      <section class="card wide">
-        <div class="card-head">
-          <h2>Glucose <span id="latest" class="latest"></span></h2>
-          <div class="range" role="group" aria-label="Time range">
-            <button type="button" data-hours="3">3 h</button>
-            <button type="button" data-hours="6" class="on">6 h</button>
-            <button type="button" data-hours="12">12 h</button>
-            <button type="button" data-hours="24">24 h</button>
+
+    <div class="layout">
+      <main id="watch" class="watch">
+        <div id="health" class="health" role="group" aria-label="Connections"></div>
+        <div id="mode-notice"></div>
+        <div id="seed-notice"></div>
+
+        <section class="card hero" aria-labelledby="h-glucose">
+          <h2 id="h-glucose" class="sr-only">Glucose</h2>
+          <div class="hero-top">
+            <div class="now">
+              <div class="now-line">
+                <span id="now-value" class="now-value">–</span>
+                <span class="now-unit">mg/dL</span>
+                <span id="now-arrow" class="now-arrow" aria-hidden="true"></span>
+                <span id="now-range" class="badge" hidden></span>
+              </div>
+              <p id="now-sub" class="now-sub">Loading…</p>
+            </div>
+            <div class="blood">
+              <span class="blood-label">Real blood glucose</span>
+              <span class="blood-line"
+                ><span id="blood-value">–</span> <span class="now-unit">mg/dL</span></span
+              >
+              <span class="muted small">The loop cannot see this.</span>
+            </div>
           </div>
-        </div>
-        <div id="chart"></div>
-        <ul class="legend">
-          <li><i style="background: #e8590c"></i>Done by hand, the loop was not told</li>
-          <li><i style="background: #f4b183"></i>The body did it by itself</li>
-          <li><i style="background: #2b8a3e"></i>Done by hand and told the loop</li>
-          <li><i style="background: #7048e8"></i>Insulin the loop gave</li>
-          <li><i style="background: #2b8a3e"></i>Carbs the loop recorded</li>
-        </ul>
-        <dl id="loop" class="inline"></dl>
-      </section>
+          <div class="chart-head">
+            <div class="range seg" role="group" aria-label="Time range">
+              <button type="button" data-hours="3" aria-pressed="false">3 h</button>
+              <button type="button" data-hours="6" aria-pressed="true">6 h</button>
+              <button type="button" data-hours="12" aria-pressed="false">12 h</button>
+              <button type="button" data-hours="24" aria-pressed="false">24 h</button>
+            </div>
+            <span id="hover" class="hover" aria-hidden="true"></span>
+          </div>
+          <div class="chart-wrap">
+            <div id="chart"></div>
+            <p id="chart-empty" class="chart-empty" hidden></p>
+          </div>
+          <ul class="legend" aria-label="Chart legend">
+            <li><i class="line sensor"></i>Sensor: what the loop sees</li>
+            <li><i class="line blood"></i>Real blood glucose</li>
+            <li><i class="dot secret"></i>Loop not told</li>
+            <li><i class="dot told"></i>Loop told</li>
+            <li><i class="dot ring"></i>The body did it by itself</li>
+            <li><i class="dot loop"></i>The loop did it</li>
+          </ul>
+        </section>
 
-      <section class="card">
-        <h2>The patient now</h2>
-        <dl id="truth"></dl>
-      </section>
+        <section class="card" aria-labelledby="h-compare">
+          <h2 id="h-compare">The loop’s picture against the truth</h2>
+          <div id="compare"></div>
+        </section>
 
-      <section class="card">
-        <h2>In force</h2>
-        <ul id="inforce" class="inforce"></ul>
-      </section>
+        <section class="card" aria-labelledby="h-body">
+          <h2 id="h-body">The body right now</h2>
+          <div id="meters" class="meters"></div>
+          <h3>Going on now</h3>
+          <ul id="inforce" class="inforce"></ul>
+          <details id="body-why" class="more"></details>
+        </section>
 
-      <section class="card wide">
-        <h2>Do something to the patient</h2>
-        <div id="actions"></div>
-      </section>
+        <section class="card" aria-labelledby="h-happened">
+          <div class="card-head">
+            <h2 id="h-happened">What happened</h2>
+            <div id="timeline-filter" class="seg" role="group" aria-label="Show">
+              <button type="button" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" data-filter="patient" aria-pressed="false">Patient</button>
+              <button type="button" data-filter="loop" aria-pressed="false">Loop</button>
+            </div>
+          </div>
+          <label id="timeline-basals-label" class="check plain small" for="timeline-basals" hidden>
+            <input type="checkbox" id="timeline-basals" />
+            <span>Show the loop’s temp basals too</span>
+          </label>
+          <ol id="timeline" class="timeline"></ol>
+        </section>
+      </main>
 
-      <section class="card">
-        <h2>Patient and body</h2>
-        <form id="body"></form>
-      </section>
+      <aside class="side">
+        <nav class="tabs" aria-label="Sections">
+          <button type="button" data-tab="watch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6" /></svg>
+            Watch
+          </button>
+          <button type="button" data-tab="act">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+            </svg>
+            Act
+          </button>
+          <button type="button" data-tab="tune">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0" />
+              <circle cx="15" cy="6" r="2.5" />
+              <circle cx="9" cy="12" r="2.5" />
+              <circle cx="17" cy="18" r="2.5" />
+            </svg>
+            Tune
+          </button>
+          <button type="button" data-tab="connect">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+              />
+            </svg>
+            Connect
+          </button>
+        </nav>
 
-      <section class="card">
-        <h2>Settings</h2>
-        <form id="settings"></form>
-      </section>
+        <section id="act" class="panel" aria-labelledby="h-act">
+          <h2 id="h-act">Do something to the patient</h2>
+          <p class="lede">
+            Then watch how the loop copes. Almost all of it is kept from the loop: working it out
+            from glucose alone is the test.
+          </p>
+          <div id="act-body"></div>
+          <div id="act-aaps"></div>
+        </section>
 
-      <section class="card">
-        <h2>Nightscout</h2>
-        <dl id="nightscout"></dl>
-        <button id="ns-check" type="button">Check connection</button>
-      </section>
+        <section id="tune" class="panel" aria-labelledby="h-tune">
+          <h2 id="h-tune">Tune the patient</h2>
+          <div id="tune-body" class="stack"></div>
+        </section>
 
-      <section class="card wide">
-        <h2>What happened</h2>
-        <table id="events">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Event</th>
-              <th>Details</th>
-              <th>Loop told?</th>
-              <th>Who</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </section>
-      <section class="card wide">
-        <h2>AndroidAPS</h2>
-        <div id="aaps"></div>
-      </section>
-    </main>
-    <dialog id="login">
+        <section id="connect" class="panel" aria-labelledby="h-connect">
+          <h2 id="h-connect">Connections</h2>
+          <div class="stack">
+            <div class="card">
+              <h3>Nightscout</h3>
+              <p class="muted">
+                Phantom sends the sensor’s readings to Nightscout and reads back what the loop did.
+              </p>
+              <div id="ns-status"></div>
+              <div id="seed-block" class="subcard" hidden></div>
+              <details class="more">
+                <summary>What Phantom sends and reads</summary>
+                <div id="ns-settings"></div>
+              </details>
+            </div>
+            <div class="card">
+              <h3>AndroidAPS</h3>
+              <div id="aaps"></div>
+            </div>
+            <div class="card">
+              <h3>This Phantom</h3>
+              <div id="about"></div>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="foot">
+      Phantom is a test tool, not a medical device. Never use it, or anything it shows, to make
+      treatment decisions for a person.
+    </footer>
+
+    <dialog id="login" class="sheet small">
       <form method="dialog" id="login-form">
-        <h2>Phantom's password</h2>
-        <input type="password" name="password" autocomplete="current-password" required />
-        <button type="submit">Log in</button>
-        <p id="login-error" class="muted"></p>
+        <h2>Phantom’s password</h2>
+        <label for="login-password" class="field-label">Password</label>
+        <input
+          type="password"
+          id="login-password"
+          name="password"
+          autocomplete="current-password"
+          required
+        />
+        <p id="login-error" class="hint" role="alert"></p>
+        <div class="sheet-actions">
+          <button type="submit" class="primary">Log in</button>
+        </div>
       </form>
     </dialog>
-    <div id="toast" class="toast" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

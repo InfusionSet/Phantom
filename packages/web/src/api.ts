@@ -94,6 +94,10 @@ export interface LoopStatus {
   iob: number | null;
   cob: number | null;
   eventualBG: number | null;
+  /** The loop's own words for its last decision. */
+  reason?: string | null;
+  enactedRate?: number | null;
+  enactedSmb?: number | null;
 }
 
 export interface History {
@@ -183,8 +187,82 @@ export interface ActionSpec {
   announced: boolean;
 }
 
+/** GET /api/variability: what the body's own variability is doing now. */
+export interface Variability {
+  level: string;
+  deterministic: boolean;
+  seed: number;
+  drift: number;
+  chaos: number;
+  pattern: string;
+  /** Insulin sensitivity factor for each hour of the day, 0 to 23. Null in test mode. */
+  patternCurve: number[] | null;
+  dawnTonight: number;
+  walks: { hour: number; day: number };
+  sensitivityNow: number;
+  site: number;
+  nextSiteChange: number | null;
+  kinds: Record<
+    string,
+    {
+      rate: number;
+      minutes?: [number, number];
+      severity?: [number, number];
+      grams?: [number, number];
+    }
+  >;
+}
+
+/** GET /api/patient: the presets, any warnings from fitting the patient, and when it started. */
+export interface PatientInfo {
+  presets: Record<string, { weight: number; basal: number; isf: number; cr: number }>;
+  flags: string[];
+  startedAt: number | null;
+}
+
+export interface Info {
+  name: string;
+  version: string;
+  modelVersion: string;
+  modelReady: boolean;
+  config: { nightscoutUrl?: string | null; timeZone?: string; password?: string };
+}
+
+/** GET /api/nightscout/seed: whether filling in history is worth offering. */
+export interface SeedOffer {
+  offer: boolean;
+  reason?: string | null;
+  /** Time of Nightscout's earliest real reading, null when it has none. */
+  earliestEntry?: number | null;
+  /** Days from that reading to now. */
+  entryDays?: number | null;
+  suggestedDays?: number | null;
+  /** Nightscout holds readings Phantom filled in. */
+  seeded?: boolean;
+  /** Seeding is refused while Phantom has no password. */
+  passwordSet?: boolean;
+}
+
+/** GET /api/nightscout/seed/status: how the filling in is going, or went. */
+export interface SeedStatus {
+  running: boolean;
+  done: number;
+  total: number;
+  /** While running: why a batch is being retried. Stopped: why. */
+  error?: string | null;
+  state?: 'idle' | 'running' | 'done' | 'error';
+  days?: number | null;
+  /** Times of the first and last reading filled in. */
+  from?: number | null;
+  to?: number | null;
+  stats?: { count: number; mean: number; inRange: number } | null;
+}
+
 /** The server wants its password (PHANTOM_PASSWORD). */
 export class AuthNeeded extends Error {}
+
+/** The server has no such route (a Phantom older or newer than this page). */
+export class NotFound extends Error {}
 
 export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method };
@@ -194,10 +272,16 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   }
   const res = await fetch(path, init);
   const text = await res.text();
-  const data = (text === '' ? undefined : JSON.parse(text)) as unknown;
+  let data: unknown;
+  try {
+    data = text === '' ? undefined : JSON.parse(text);
+  } catch {
+    data = undefined;
+  }
   if (!res.ok) {
     const msg = (data as { error?: string } | undefined)?.error ?? `HTTP ${res.status}`;
     if (res.status === 401) throw new AuthNeeded(msg);
+    if (res.status === 404) throw new NotFound(msg);
     throw new Error(msg);
   }
   return data as T;
@@ -205,9 +289,18 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
 
 export const api = {
   state: () => call<State>('GET', '/api/state'),
+  info: () => call<Info>('GET', '/api/info'),
+  auth: () => call<{ required: boolean; ok: boolean }>('GET', '/api/auth'),
+  logout: () => call<unknown>('POST', '/api/logout'),
   history: (hours: number) => call<History>('GET', `/api/history?hours=${hours}`),
   settings: () => call<Settings>('GET', '/api/settings'),
   saveSettings: (patch: unknown) => call<Settings>('PUT', '/api/settings', patch),
+  variability: () => call<Variability>('GET', '/api/variability'),
+  patient: () => call<PatientInfo>('GET', '/api/patient'),
+  seedOffer: () => call<SeedOffer>('GET', '/api/nightscout/seed'),
+  seedStart: (days: number) => call<SeedStatus>('POST', '/api/nightscout/seed', { days }),
+  seedStatus: () => call<SeedStatus>('GET', '/api/nightscout/seed/status'),
+  seedRemove: () => call<{ removed?: number }>('DELETE', '/api/nightscout/seed'),
   actions: () => call<ActionSpec[]>('GET', '/api/actions'),
   act: (kind: string, params: Record<string, number | string>) =>
     call<PhantomEvent>('POST', `/api/actions/${encodeURIComponent(kind)}`, { params }),
