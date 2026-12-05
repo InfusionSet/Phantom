@@ -1,0 +1,15 @@
+{
+  "name": "phantom-docs",
+  "private": true,
+  "description": "Phantom's documentation as a website (VitePress), published to GitHub Pages. Not part of the app.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}

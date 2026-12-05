@@ -9,6 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/InfusionSet/Phantom/issues</Support>
   <Project>https://github.com/InfusionSet/Phantom</Project>
+  <ReadMe>https://infusionset.github.io/Phantom/</ReadMe>
   <Overview>A simulated type-1 diabetic patient for bench-testing open-source automated insulin delivery (AndroidAPS, later Loop and Trio). Phantom uploads simulated CGM readings to your Nightscout, reads back what the loop did, and lets you add meals, exercise, stress and other disturbances from a web page. For bench testing only: it is not a medical device and must never be used to make treatment decisions for a person.</Overview>
   <Category>Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>

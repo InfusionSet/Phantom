@@ -5,3 +5,7 @@ coverage/
 .env
 /config/
 .DS_Store
+# The screenshot tool's login sessions and private strings: local only.
+tools/screenshots/.auth/
+tools/screenshots/mask.local.json
+docs/.vitepress/cache/
