@@ -118,8 +118,10 @@ change; an unknown key or a wrong type is refused rather than ignored.
   exactly), `low`, `realistic`, `high`. `drift` (0–2) and `chaos` (0–10) override the level's two
   strengths; `null` keeps the level's.
 - `model.pattern`: the daily sensitivity pattern, `draw` (from the seed) or one of `hhh`, `hhl`,
-  `hlh`, `hll`, `lhh`, `lhl`, `llh` (morning, afternoon, evening; `h` more resistant, `l` more
-  sensitive).
+  `hlh`, `hll`, `lhh`, `lhl`, `llh`. The three letters are morning (04:00–11:00), afternoon (11:00–17:00)
+  and evening and night (17:00–04:00). `h` is full insulin sensitivity; `l` is lower sensitivity, so more
+  resistant (sensitivity lower by `0.31 × drift`, at most 0.60). `llh` resists insulin in the morning and afternoon. The pattern is
+  scaled so the insulin need averages 1 over the day ([model spec §7.6](model.md#76-the-bodys-own-variability)).
 - `model.sources`: single rates and ranges over the level, by their names in the model spec, for
   example `{"stress_rate": 0.2, "snack_grams": [10, 20]}`.
 - `model.deterministic`: test mode. No drift, no random disturbances, no sensor noise or faults:
@@ -180,7 +182,7 @@ event then carries `nightscoutId`, or `nightscoutError` if Nightscout refused it
 | `injection` | Insulin the loop does not know about. | `units` 0.05–25 |
 | `compression` | A false low while lying on the sensor. | `minutes` 15–240, `depth` 5–80 mg/dL |
 | `dropout` | No readings for a while. | `minutes` 5–720 |
-| `sensor_fault` | A stuck, jumping or drifting sensor. | `fault` stuck / jump / drift, `minutes`, `magnitude` |
+| `sensor_fault` | A stuck, jumping or drifting sensor. | `fault` stuck / jump / drift, `minutes`; for a jump `jump` in mg/dL (−100 to 100, default 30); for a drift `drift` in % reached by the end (−50 to 50, default 20). Each is refused with another fault. |
 
 `GET /api/events?hours=6` lists the events in a window.
 

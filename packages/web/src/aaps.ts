@@ -3,7 +3,7 @@
  * AndroidAPS itself (shown under Act).
  */
 import { call } from './api';
-import { button, clock, confirmDialog, guarded, h, toast, when } from './dom';
+import { button, clock, confirmDialog, Declined, guarded, h, toast, when } from './dom';
 import { openForm, type ChoiceField, type FormSpec, type Values } from './form';
 
 interface CommandResult {
@@ -54,6 +54,36 @@ const via: ChoiceField = {
     { value: 'signed', label: 'Signed, through client control (paired only)' },
   ],
 };
+
+/** Only these values of a form, for the query. */
+function pick(v: Values, ...names: string[]): Values {
+  const out: Values = {};
+  for (const n of names) if (v[n] !== undefined) out[n] = v[n];
+  return out;
+}
+
+const yesNo = (name: string, label: string, hint: string): ChoiceField => ({
+  type: 'choice',
+  name,
+  label,
+  style: 'segmented',
+  value: 'true',
+  options: [
+    { value: 'true', label: 'Yes' },
+    { value: 'false', label: 'No' },
+  ],
+  hint,
+});
+
+/** Asks before a command that makes AndroidAPS deliver insulin; throws Declined on no. */
+async function confirmDelivery(what: string): Promise<void> {
+  const yes = await confirmDialog({
+    title: 'Deliver insulin?',
+    text: `AndroidAPS will ${what} through its pump. Use a bench phone with the virtual pump: Phantom’s patient is not a person.`,
+    yes: 'Deliver',
+  });
+  if (!yes) throw new Declined();
+}
 
 interface Tile {
   title: string;
@@ -261,6 +291,11 @@ export class Aaps {
         open: () => openForm(this.tempTarget()),
       },
       {
+        title: 'Profile switch',
+        blurb: 'Another profile, or the same one stronger or weaker',
+        open: () => void guarded(async () => openForm(await this.profileSwitch(paired))),
+      },
+      {
         title: 'Loop mode',
         blurb: 'Closed, open, suspended, or the pump disconnected',
         open: () => openForm(this.loopMode()),
@@ -270,6 +305,18 @@ export class Aaps {
         blurb: 'AndroidAPS gives insulin through its pump',
         ...(paired ? {} : { blocked: 'Needs pairing: see Connect' }),
         open: () => openForm(this.bolus(armed)),
+      },
+      {
+        title: 'Bolus wizard',
+        blurb: 'AndroidAPS works out the dose from carbs, glucose and insulin on board',
+        ...(paired ? {} : { blocked: 'Needs pairing: see Connect' }),
+        open: () => openForm(this.wizard(armed)),
+      },
+      {
+        title: 'Temp basal',
+        blurb: 'A different basal rate for a while, or back to the profile',
+        ...(paired ? {} : { blocked: 'Needs pairing: see Connect' }),
+        open: () => openForm(this.tempBasal(armed)),
       },
     ];
     this.actRoot.replaceChildren(
@@ -338,13 +385,26 @@ export class Aaps {
   }
 
   private tempTarget(): FormSpec {
+    const setting = (v: Values): boolean => v['action'] !== 'cancel';
     return {
       title: 'Temp target',
       intro:
         'For a while the loop aims for this glucose instead of its usual target: higher before exercise, lower before a meal.',
       fields: [
         {
+          type: 'choice',
+          name: 'action',
+          label: 'Do',
+          style: 'segmented',
+          value: 'set',
+          options: [
+            { value: 'set', label: 'Set a temp target' },
+            { value: 'cancel', label: 'End the temp target' },
+          ],
+        },
+        {
           type: 'number',
+          showIf: setting,
           name: 'target',
           label: 'Aim for',
           unit: 'mg/dL',
@@ -355,6 +415,7 @@ export class Aaps {
         },
         {
           type: 'number',
+          showIf: setting,
           name: 'minutes',
           label: 'How long',
           unit: 'min',
@@ -365,6 +426,7 @@ export class Aaps {
         },
         {
           type: 'choice',
+          showIf: setting,
           name: 'reason',
           label: 'Reason, as AndroidAPS records it',
           style: 'select',
@@ -378,8 +440,104 @@ export class Aaps {
         },
         via,
       ],
-      submit: 'Set temp target',
-      onSubmit: (v) => this.send('temp-target', v),
+      loop: (v) => ({
+        tone: 'loop',
+        text: setting(v)
+          ? 'The loop aims for this target until it runs out.'
+          : 'The loop goes back to its usual target now.',
+      }),
+      submit: (v) => (setting(v) ? 'Set temp target' : 'End temp target'),
+      onSubmit: (v) =>
+        setting(v)
+          ? this.send('temp-target', pick(v, 'target', 'minutes', 'reason', 'via'))
+          : this.send('temp-target/cancel', pick(v, 'via')),
+    };
+  }
+
+  /** The profiles come from the newest profile document Phantom read from Nightscout. */
+  private async profileSwitch(paired: boolean): Promise<FormSpec> {
+    let names: string[] = [];
+    let current: string | undefined;
+    let read = false;
+    try {
+      const doc = await call<{ store?: Record<string, unknown>; defaultProfile?: string }>(
+        'GET',
+        '/api/nightscout/profile',
+      );
+      names = Object.keys(doc.store ?? {});
+      current = doc.defaultProfile;
+      read = true;
+    } catch {
+      // No profile read yet: only "the profile in use" is offered.
+    }
+    const options = [
+      ...(paired
+        ? [
+            {
+              value: '',
+              label: 'The profile in use',
+              hint: 'Only the strength or the length changes.',
+            },
+          ]
+        : []),
+      ...names.map((n) => ({
+        value: n,
+        label: n,
+        ...(n === current ? { hint: 'Nightscout’s default profile.' } : {}),
+      })),
+    ];
+    if (options.length === 0) {
+      throw new Error(
+        (read
+          ? 'No profile to switch to: the profile document Phantom read from Nightscout names none'
+          : 'No profile to switch to: Phantom has not read one from Nightscout') +
+          ', and “the profile in use” needs pairing.',
+      );
+    }
+    return {
+      title: 'Profile switch',
+      intro:
+        'Switches AndroidAPS to a profile, or scales the one in use: 120 % means 20 % more basal and stronger ratios.',
+      fields: [
+        {
+          type: 'choice',
+          name: 'name',
+          label: 'Profile',
+          style: options.length > 4 ? 'select' : 'list',
+          value: options[0]?.value ?? '',
+          options,
+        },
+        {
+          type: 'number',
+          name: 'percent',
+          label: 'Strength',
+          unit: '%',
+          min: 10,
+          max: 500,
+          step: 5,
+          value: 100,
+          hint: '100 is the profile as it is.',
+        },
+        {
+          type: 'number',
+          name: 'minutes',
+          label: 'How long',
+          unit: 'min',
+          min: 0,
+          max: 10080,
+          step: 5,
+          value: 0,
+          hint: '0 means until the next switch.',
+        },
+        via,
+      ],
+      describe: (v) => {
+        const p = typeof v['percent'] === 'number' ? v['percent'] : 100;
+        return p === 100 ? '' : `Basal ${p} % of the profile’s, and the ratios scaled to match.`;
+      },
+      loop: () => ({ tone: 'loop', text: 'The loop doses by the new profile.' }),
+      submit: 'Switch profile',
+      onSubmit: (v) => this.send('profile-switch', pick(v, 'name', 'percent', 'minutes', 'via')),
     };
   }
 
@@ -457,7 +615,138 @@ export class Aaps {
       ],
       loop: () => ({ tone: 'loop', text: 'The loop does this itself, so it knows.' }),
       submit: (v) => (v['preview'] === 'false' ? 'Deliver bolus' : 'Preview bolus'),
-      onSubmit: (v) => this.send('bolus', v),
+      onSubmit: async (v) => {
+        if (v['preview'] === 'false') await confirmDelivery(`give a ${String(v['units'])} U bolus`);
+        await this.send('bolus', v);
+      },
+    };
+  }
+
+  private wizard(armed: boolean): FormSpec {
+    return {
+      title: 'Bolus wizard',
+      intro:
+        'AndroidAPS’s own bolus calculator works out a dose from the carbs, its glucose and what is on board, and caps it by its limits.',
+      fields: [
+        {
+          type: 'number',
+          name: 'carbs',
+          label: 'Carbs',
+          unit: 'g',
+          min: 0,
+          max: 250,
+          step: 1,
+          value: 40,
+        },
+        {
+          type: 'number',
+          name: 'bg',
+          label: 'Glucose',
+          unit: 'mg/dL',
+          min: 0,
+          max: 600,
+          step: 1,
+          optional: true,
+          placeholder: 'AndroidAPS’s own',
+          hint: 'Leave empty for the glucose AndroidAPS has.',
+        },
+        {
+          type: 'number',
+          name: 'percent',
+          label: 'Share of the worked-out dose',
+          unit: '%',
+          min: 10,
+          max: 200,
+          step: 5,
+          value: 100,
+        },
+        yesNo('useBg', 'Correct for glucose', 'Adds a correction toward the target.'),
+        yesNo('useIob', 'Count insulin on board', 'Takes off insulin still acting.'),
+        yesNo('useCob', 'Count carbs on board', 'Adds carbs not yet absorbed.'),
+        yesNo('useTrend', 'Use the trend', 'Allows for where glucose is heading.'),
+        {
+          type: 'choice',
+          name: 'preview',
+          label: 'Step',
+          style: 'segmented',
+          value: 'true',
+          options: [
+            { value: 'true', label: 'Preview only' },
+            { value: 'false', label: 'Deliver' },
+          ],
+          hint: armed
+            ? 'A preview shows the dose AndroidAPS works out and delivers nothing.'
+            : 'Delivering needs arming first (under Connect). A preview shows the dose AndroidAPS works out and delivers nothing.',
+        },
+      ],
+      loop: () => ({ tone: 'loop', text: 'The loop does this itself, so it knows.' }),
+      submit: (v) => (v['preview'] === 'false' ? 'Deliver wizard bolus' : 'Preview wizard bolus'),
+      onSubmit: async (v) => {
+        if (v['preview'] === 'false') {
+          await confirmDelivery(`give the bolus its wizard works out for ${String(v['carbs'])} g`);
+        }
+        await this.send('wizard', v);
+      },
+    };
+  }
+
+  private tempBasal(armed: boolean): FormSpec {
+    const setting = (v: Values): boolean => v['action'] !== 'cancel';
+    return {
+      title: 'Temp basal',
+      intro:
+        'AndroidAPS sets its pump to this basal rate for a while, as the loop does. The loop may change it again at its next run.',
+      fields: [
+        {
+          type: 'choice',
+          name: 'action',
+          label: 'Do',
+          style: 'segmented',
+          value: 'set',
+          options: [
+            { value: 'set', label: 'Set a temp basal' },
+            { value: 'cancel', label: 'End the temp basal' },
+          ],
+          ...(armed ? {} : { hint: 'Setting one needs arming first (under Connect).' }),
+        },
+        {
+          type: 'number',
+          showIf: setting,
+          name: 'rate',
+          label: 'Rate',
+          unit: 'U/h',
+          min: 0,
+          max: 15,
+          step: 0.05,
+          value: 0.5,
+          hint: '0 stops basal for the time.',
+        },
+        {
+          type: 'number',
+          showIf: setting,
+          name: 'minutes',
+          label: 'How long',
+          unit: 'min',
+          min: 15,
+          max: 1440,
+          step: 15,
+          value: 30,
+        },
+      ],
+      loop: (v) => ({
+        tone: 'loop',
+        text: setting(v)
+          ? 'The loop does this itself, so it knows.'
+          : 'The pump goes back to the profile’s basal.',
+      }),
+      submit: (v) => (setting(v) ? 'Set temp basal' : 'End temp basal'),
+      onSubmit: async (v) => {
+        if (!setting(v)) return this.send('temp-basal/cancel', {});
+        await confirmDelivery(
+          `run a temp basal of ${String(v['rate'])} U/h for ${String(v['minutes'])} min`,
+        );
+        await this.send('temp-basal', pick(v, 'rate', 'minutes'));
+      },
     };
   }
 }

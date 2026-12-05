@@ -107,10 +107,14 @@ export function toast(text: string, isError = false): void {
 }
 
 /** Runs something that talks to the server: asks for the password when needed, else shows the error. */
+/** Thrown when the person says no to a confirmation: nothing is shown, and a form stays open. */
+export class Declined extends Error {}
+
 export async function guarded(fn: () => Promise<unknown>): Promise<void> {
   try {
     await fn();
   } catch (e) {
+    if (e instanceof Declined) return;
     if (e instanceof AuthNeeded) {
       askPassword();
       return;

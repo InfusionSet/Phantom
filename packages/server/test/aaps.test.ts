@@ -8,14 +8,24 @@ import { FakeMaster, type MasterSide } from '../../clientcontrol/test/fake-maste
 import { AapsService } from '../src/aaps.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
-import { Engine } from '../src/engine.js';
-import { PatientSimulation } from '../src/patient.js';
+import { Engine, type Simulation } from '../src/engine.js';
 import { NightscoutClient } from '../src/nightscout.js';
 import { NightscoutLink } from '../src/nightscout-link.js';
 import { JsonStore } from '../src/storage.js';
 import { FakeNightscout } from './fake-nightscout.js';
 
 const BASE = 'https://ns.example.com';
+
+/**
+ * These tests never use the patient, so the engine gets one that does nothing: fitting the real
+ * patient takes long enough on a busy machine to trip the 5 s test limit.
+ */
+const idle: Simulation = {
+  ready: true,
+  reset: () => undefined,
+  apply: () => ({ applied: false }),
+  step: () => undefined,
+};
 
 /** The fake main phone, reading and writing the fake Nightscout's settings collection. */
 function masterSide(ns: FakeNightscout): MasterSide {
@@ -51,7 +61,7 @@ async function bench(password?: string): Promise<Bench> {
   ns.clock = Date.now();
   const client = new NightscoutClient(new URL(BASE), ns.token, ns.fetch);
   const link = new NightscoutLink(client, store);
-  const engine = new Engine(store, link, new PatientSimulation('UTC'), 'UTC');
+  const engine = new Engine(store, link, idle, 'UTC');
   await engine.load();
   const aaps = new AapsService(client, new URL(BASE), store, password, {
     clientFor: (token) => new NightscoutClient(new URL(BASE), token, ns.fetch),
