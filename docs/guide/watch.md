@@ -86,7 +86,7 @@ Under the card: when the loop last reported. If it has not reported, the card sa
 
 ## The body right now
 
-<img src="./img/watch-body.png" width="300" align="right" alt="Meters for the body, and what is going on now">
+<img src="./img/watch-body.png" width="300" align="right" alt="Meters for the body, what is going on now, and the list of what happened">
 
 Meters for how the body is working at this moment, each against normal (100 %). A meter that is
 off normal is highlighted.
@@ -114,8 +114,6 @@ out* and have no Stop button.
 <br clear="right">
 
 ## What happened
-
-<img src="./img/watch-happened.png" width="300" align="right" alt="A list of what happened, newest first">
 
 Everything in the chart's time window, newest first.
 

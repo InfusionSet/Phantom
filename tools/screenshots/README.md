@@ -21,7 +21,9 @@ package, not part of the app, and it is not built or tested by CI.
   - the Nightscout address, read from the page itself;
   - the address the page was opened at;
   - every private network address (the 10, 172.16 to 172.31 and 192.168 ranges), shown as `192.0.2.10`;
-  - any string in `mask.local.json` (gitignored) or given with `--mask`.
+  - any string in `mask.local.json` (gitignored) or given with `--mask`, such as the time zone
+    shown under Connect › This Phantom, if it says where you live. The longest string is
+    replaced first, so a whole address goes before any part of it.
 
   A shot whose page still holds one of them is not saved, and the run stops.
 
@@ -58,7 +60,8 @@ Options:
 ```json
 {
   "my-nightscout.example.org": "your-nightscout.example.com",
-  "my-phone-name": "bench phone"
+  "my-phone-name": "bench phone",
+  "Pacific/Auckland": "Europe/London"
 }
 ```
 

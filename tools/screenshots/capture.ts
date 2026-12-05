@@ -82,16 +82,8 @@ export const SHOTS: Shot[] = [
   { name: 'watch-chart', tab: 'watch', at: { css: '.card.hero' } },
   { name: 'watch-compare', tab: 'watch', at: { css: 'section[aria-labelledby="h-compare"]' } },
   { name: 'watch-body', tab: 'watch', at: { css: 'section[aria-labelledby="h-body"]' } },
-  { name: 'watch-happened', tab: 'watch', at: { css: 'section[aria-labelledby="h-happened"]' } },
   // Act
   { name: 'act', tab: 'act' },
-  {
-    name: 'act-insulin',
-    tab: 'act',
-    at: { css: '#act-body h3', text: 'Insulin and the infusion' },
-  },
-  { name: 'act-sensor', tab: 'act', at: { css: '#act-body h3', text: 'The sensor' } },
-  { name: 'act-dials', tab: 'act', at: { css: '#act-body h3', text: 'Set it by hand' } },
   { name: 'act-aaps', tab: 'act', at: { css: '#act-aaps' } },
   { name: 'act-eat', tab: 'act', open: { css: '#act-body .tile.eat' } },
   { name: 'act-eat-end', tab: 'act', open: { css: '#act-body .tile.eat' }, end: true },
@@ -112,7 +104,6 @@ export const SHOTS: Shot[] = [
   { name: 'tune-variation', tab: 'tune', at: card('How much the body varies', '#tune') },
   { name: 'tune-pattern', tab: 'tune', at: { css: '#tune .field', text: 'Time of day' } },
   { name: 'tune-insulin', tab: 'tune', at: card('Insulin and sensor', '#tune') },
-  { name: 'tune-seed', tab: 'tune', at: card('Seed and starting over', '#tune') },
   {
     name: 'tune-start-over',
     tab: 'tune',
@@ -128,7 +119,6 @@ export const SHOTS: Shot[] = [
     optional: true,
   },
   { name: 'connect-aaps', tab: 'connect', at: card('AndroidAPS', '#connect') },
-  { name: 'connect-arming', tab: 'connect', at: { css: '#aaps .subcard' } },
   { name: 'connect-about', tab: 'connect', at: card('This Phantom', '#connect') },
 ];
 
@@ -164,12 +154,19 @@ function loadMasks(): Mask[] {
  *
  * Plain JavaScript in a string, not a function: tsx wraps a function's inner names in a helper
  * that does not exist in the page, and the script would then fail there without a word.
+ *
+ * It can be installed more than once (the Nightscout address is added later): every copy adds its
+ * strings to one shared list, and only the first one does the work. The list is applied longest
+ * first, so a whole address is replaced before any part of it can be.
  */
 const MASK_SCRIPT = String.raw`(masks) => {
+  const all = (window.__phantomMasks = (window.__phantomMasks || []).concat(masks));
+  all.sort((a, b) => b.find.length - a.find.length);
+  if (window.__phantomMask) return;
   const ip = /\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?::\d+)?\b/g;
   const swap = (s) => {
     let out = s;
-    for (const m of masks) out = out.split(m.find).join(m.put);
+    for (const m of window.__phantomMasks) out = out.split(m.find).join(m.put);
     return out.replace(ip, '192.0.2.10');
   };
   const ATTRS = ['title', 'aria-label', 'placeholder', 'value', 'href', 'alt'];

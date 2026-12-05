@@ -54,8 +54,7 @@ was put away with **Not now**. See
 ## AndroidAPS
 
 <p>
-<img src="./img/connect-aaps.png" width="260" alt="The AndroidAPS card: pairing">
-<img src="./img/connect-arming.png" width="260" alt="Insulin delivery commands: arming">
+<img src="./img/connect-aaps.png" width="300" alt="The AndroidAPS card, not paired: the PIN box, and insulin delivery commands off until paired">
 </p>
 
 - The first line says whether Phantom is paired with AndroidAPS, as which role and since when.
