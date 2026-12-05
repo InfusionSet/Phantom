@@ -13,7 +13,7 @@
   <Category>Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/InfusionSet/Phantom/main/unraid/phantom.xml</TemplateURL>
-  <Icon/>
+  <Icon>https://raw.githubusercontent.com/InfusionSet/Phantom/main/docs/assets/phantom.png</Icon>
   <ExtraParams>--user 99:100</ExtraParams>
   <PostArgs/>
   <CPUset/>

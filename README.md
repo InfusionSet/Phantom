@@ -1,7 +1,13 @@
-# Phantom
+<p align="center">
+  <img src="docs/assets/phantom.svg" alt="" width="140" height="140">
+</p>
 
-A simulated type-1 diabetic patient, for bench-testing open-source automated insulin delivery
-(AndroidAPS first, later Loop and Trio) without a person on the other end.
+<h1 align="center">Phantom</h1>
+
+<p align="center">
+  A simulated type-1 diabetic patient, for bench-testing open-source automated insulin delivery
+  (AndroidAPS first, later Loop and Trio) without a person on the other end.
+</p>
 
 Phantom runs as one Docker container with a small web page. It talks to the loop through
 [Nightscout](https://nightscout.github.io/): Phantom uploads simulated CGM readings, the loop
@@ -12,10 +18,6 @@ stress, illness, site problems and other disturbances, including carbs the loop 
 > **Bench testing only.** Phantom is not a medical device. Never use it, or anything it shows, to
 > make treatment decisions for a person, and never point a loop that doses a real person at a
 > Nightscout site that Phantom writes to.
-
-**Status:** early. The patient model, the container, the web page, the REST API ([docs/api.md](docs/api.md)),
-the Nightscout link and AndroidAPS client control are in place, and it has run against a bench Nightscout. It has
-not yet paired with a real AndroidAPS.
 
 ## Run it
 
@@ -82,22 +84,23 @@ not load Nightscout. The routes are in [docs/api.md](docs/api.md#seeding-a-fresh
 
 ## Commands into AndroidAPS
 
-Phantom can tell AndroidAPS things the patient did (carbs, a temp target, a loop mode, a therapy
-event) in one of two ways:
+Phantom can tell AndroidAPS things the patient did (carbs, a temp target, a profile switch, a loop
+mode, a therapy event) in one of two ways:
 
 - **As Nightscout records.** AndroidAPS takes them only when its "allow client control" switch is
   off and the matching "accept … from Nightscout" switch is on.
 - **Signed, through AndroidAPS's own client control**, the way its AAPSClient app does. On the
   AndroidAPS phone: Authorized clients, add a client, pick a role (Caregiver for a bench) and the
   PIN method, then type the PIN on Phantom's page within 2 minutes. Paired, Phantom can also have
-  AndroidAPS deliver a bolus or set a temp basal.
+  AndroidAPS deliver a bolus, run its bolus wizard, or set a temp basal.
 
 Commands that make AndroidAPS deliver insulin need `PHANTOM_PASSWORD` set and delivery armed for a
 time (a button on the page, or `POST /api/aaps/control/arm`). Use a bench phone with the virtual
 pump: Phantom is a test tool and its patient is not a person.
 
 How the protocol works is in [docs/aaps-client-control.md](docs/aaps-client-control.md); the
-routes are in [docs/api.md](docs/api.md#androidaps).
+routes are in [docs/api.md](docs/api.md#androidaps). Pairing is tested against Phantom's own
+implementation of both sides; it has not yet been tried with a real AndroidAPS phone.
 
 ## Docs
 
