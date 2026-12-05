@@ -8,7 +8,7 @@
  * again. On a Phantom without those routes, or with no Nightscout, nothing is shown.
  */
 import { api, NotFound, type SeedOffer, type SeedStatus } from './api';
-import { button, clock, confirmDialog, fill, guarded, h, toast, when } from './dom';
+import { button, confirmDialog, fill, guarded, h, toast, when } from './dom';
 import { openForm } from './form';
 
 const DISMISSED = 'phantom.seed-offer-dismissed';
@@ -322,9 +322,7 @@ export class Seed {
           have < 0.05
             ? 'none yet'
             : `go back ${have < 1 ? 'a few hours' : days(have)}${
-                typeof o?.earliestEntry === 'number'
-                  ? `, to ${when(o.earliestEntry)} ${clock(o.earliestEntry)}`
-                  : ''
+                typeof o?.earliestEntry === 'number' ? `, to ${when(o.earliestEntry)}` : ''
               }`,
         ),
         h('dt', {}, 'Filled in'),
