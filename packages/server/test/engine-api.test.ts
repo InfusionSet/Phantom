@@ -128,6 +128,20 @@ describe('engine and REST API', () => {
     expect(state.latest.sgv).toBe(120);
   });
 
+  it('takes many actions at once without failing a save', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        app.inject({
+          method: 'POST',
+          url: i % 2 === 0 ? '/api/actions/carbs' : '/api/actions/meal',
+          payload: { params: { grams: 10 + i } },
+        }),
+      ),
+    );
+    expect(results.map((r) => r.statusCode)).toEqual(Array(20).fill(201));
+    expect(engine.getEvents(0)).toHaveLength(20);
+  });
+
   it('writes announced carbs to Nightscout and keeps unannounced carbs to itself', async () => {
     const res = await app.inject({
       method: 'POST',

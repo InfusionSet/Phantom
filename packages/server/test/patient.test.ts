@@ -296,6 +296,27 @@ describe('patient routes', () => {
     ).toBe(400);
   });
 
+  it('gives each sensor fault its own amount, in its own unit', async () => {
+    const act = (params: Record<string, unknown>) =>
+      app.inject({ method: 'POST', url: '/api/actions/sensor_fault', payload: { params } });
+    const drift = await act({ fault: 'drift' });
+    expect(drift.statusCode).toBe(201);
+    expect(drift.json<PhantomEvent>().params).toEqual({ fault: 'drift', minutes: 60, drift: 20 });
+    const jump = await act({ fault: 'jump', jump: -25 });
+    expect(jump.json<PhantomEvent>().params).toEqual({ fault: 'jump', minutes: 60, jump: -25 });
+    const stuck = await act({ fault: 'stuck', minutes: 30 });
+    expect(stuck.json<PhantomEvent>().params).toEqual({ fault: 'stuck', minutes: 30 });
+    const list = (await app.inject({ url: '/api/disturbances' })).json<{
+      active: { kind: string; magnitude?: number }[];
+    }>();
+    // The model takes a drift as a fraction: 20 % is 0.2, not 20.
+    expect(list.active).toContainEqual(expect.objectContaining({ kind: 'drift', magnitude: 0.2 }));
+    expect(list.active).toContainEqual(expect.objectContaining({ kind: 'jump', magnitude: -25 }));
+
+    expect((await act({ fault: 'drift', jump: 10 })).statusCode).toBe(400);
+    expect((await act({ fault: 'drift', drift: 80 })).statusCode).toBe(400);
+  });
+
   it('shows the patient truth in the state', async () => {
     const s = (await app.inject({ url: '/api/state' })).json<{
       modelReady: boolean;

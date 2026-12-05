@@ -452,9 +452,8 @@ export const PRESENT: Record<string, Present> = {
       ],
       toParams: (v) => {
         const out: Values = { fault: v['fault'], minutes: v['minutes'] };
-        if (v['fault'] === 'jump') out['magnitude'] = v['jump'];
-        if (v['fault'] === 'drift' && typeof v['driftPct'] === 'number')
-          out['magnitude'] = v['driftPct'] / 100;
+        if (v['fault'] === 'jump') out['jump'] = v['jump'];
+        if (v['fault'] === 'drift') out['drift'] = v['driftPct'];
         return out;
       },
     }),
@@ -561,12 +560,10 @@ export function paramText(kind: string, params: Record<string, number | string>)
       kind === 'dawn' ? `${p100(depth)} weaker at its deepest` : `${num(depth, 0)} mg/dL deep`,
     );
   }
-  const magnitude = n('magnitude');
-  if (magnitude !== undefined && fault !== 'stuck') {
-    parts.push(
-      fault === 'drift' ? `${p100(magnitude)} off by the end` : `${num(magnitude, 0)} mg/dL off`,
-    );
-  }
+  const jump = n('jump');
+  if (jump !== undefined && fault === 'jump') parts.push(`${num(jump, 0)} mg/dL off`);
+  const drift = n('drift');
+  if (drift !== undefined && fault === 'drift') parts.push(`${num(drift, 0)} % off by the end`);
   const minutes = n('minutes') ?? (n('hours') !== undefined ? (n('hours') ?? 0) * 60 : undefined);
   if (minutes !== undefined) parts.push(`for ${duration(minutes)}`);
   const days = n('days');
@@ -599,6 +596,9 @@ export function genericBuild(spec: ActionSpec): Built {
           ...(p.default !== undefined ? { value: p.default } : {}),
           ...(p.unit !== undefined ? { unit: p.unit } : {}),
           ...(p.optional === true ? { optional: true } : {}),
+          ...(p.when !== undefined
+            ? { showIf: (v: Values) => v[p.when?.param ?? ''] === p.when?.value }
+            : {}),
         };
       }
       return {

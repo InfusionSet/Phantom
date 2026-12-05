@@ -20,6 +20,11 @@ export interface NumberParam {
   step?: number;
   /** Absent for an optional size that is otherwise drawn. */
   default?: number;
+  /**
+   * The parameter applies only when another (a select) has this value: then its default fills
+   * it in; otherwise it is left out, and giving it is an error.
+   */
+  when?: { param: string; value: string };
   /** Left out, the size is drawn from the kind's range. */
   optional?: boolean;
 }
@@ -329,7 +334,7 @@ export const ACTIONS: readonly ActionSpec[] = [
     label: 'Sensor fault',
     group: 'sensor',
     description:
-      'Stuck: the last reading repeats. Jump: readings step by the amount. Drift: readings creep off by the fraction over the length.',
+      'Stuck: the last reading repeats. Jump: every reading is off by a set number of mg/dL. Drift: readings creep further off, reaching the set per cent by the end.',
     params: [
       {
         name: 'fault',
@@ -343,7 +348,14 @@ export const ACTIONS: readonly ActionSpec[] = [
         default: 'jump',
       },
       num('minutes', 'Length', 5, 3 * 1440, 60, 5, 'min'),
-      num('magnitude', 'Amount (mg/dL for a jump, fraction for drift)', -100, 100, 30, 0.05),
+      {
+        ...num('jump', 'Readings off by (a jump)', -100, 100, 30, 1, 'mg/dL'),
+        when: { param: 'fault', value: 'jump' },
+      },
+      {
+        ...num('drift', 'Readings off by the end (a drift)', -50, 50, 20, 1, '%'),
+        when: { param: 'fault', value: 'drift' },
+      },
     ],
     announced: false,
   },
@@ -363,7 +375,18 @@ export function validateParams(
   }
   for (const p of spec.params) {
     const v = given[p.name];
-    if (v === undefined || v === null || v === '') {
+    const empty = v === undefined || v === null || v === '';
+    if (p.type === 'number' && p.when !== undefined) {
+      const other = spec.params.find((q) => q.name === p.when?.param);
+      const chosen = given[p.when.param] ?? (other?.type === 'select' ? other.default : undefined);
+      if (chosen !== p.when.value) {
+        if (!empty) {
+          throw new ActionError(`${p.name} goes only with ${p.when.param} ${p.when.value}`);
+        }
+        continue;
+      }
+    }
+    if (empty) {
       if (p.type === 'select') out[p.name] = p.default;
       else if (p.default !== undefined) out[p.name] = p.default;
       else if (!p.optional) throw new ActionError(`${p.name} is needed`);

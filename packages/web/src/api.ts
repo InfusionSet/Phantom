@@ -169,6 +169,8 @@ export type ParamSpec =
       /** Absent for an optional size the patient draws. */
       default?: number;
       optional?: boolean;
+      /** Applies only when another parameter has this value. */
+      when?: { param: string; value: string };
     }
   | {
       name: string;

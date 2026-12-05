@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -99,6 +99,20 @@ describe('JsonStore', () => {
     expect(await s.read('state')).toBeUndefined();
     await s.write('state', { a: 1 });
     expect(await s.read('state')).toEqual({ a: 1 });
+  });
+
+  it('takes many saves of one file at once, keeping the last, with no temp files left', async () => {
+    const s = new JsonStore(dir);
+    await s.init();
+    const value = { n: 0 };
+    const saves = [];
+    for (let i = 1; i <= 50; i++) {
+      value.n = i;
+      saves.push(s.write('state', value));
+    }
+    await Promise.all(saves);
+    expect(await s.read('state')).toEqual({ n: 50 });
+    expect(await readdir(dir)).toEqual(['state.json']);
   });
 
   it('refuses names that could escape the directory', async () => {

@@ -338,9 +338,12 @@ export class PatientSimulation implements Simulation {
       case 'sensor_fault': {
         const fault = typeof p['fault'] === 'string' ? p['fault'] : '';
         if (isSensorFaultKind(fault)) {
+          // A jump is in mg/dL, a drift in per cent (the model takes a fraction), stuck has none.
+          const magnitude =
+            fault === 'jump' ? req('jump') : fault === 'drift' ? req('drift') / 100 : 0;
           entry.modelId = this.faults.start(fault, sim.t, {
             minutes: req('minutes'),
-            magnitude: req('magnitude'),
+            magnitude,
           }).id;
         }
         return;
