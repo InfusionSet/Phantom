@@ -322,9 +322,7 @@ export class Seed {
           have < 0.05
             ? 'none yet'
             : `go back ${have < 1 ? 'a few hours' : days(have)}${
-                typeof o?.earliestEntry === 'number'
-                  ? `, to ${when(o.earliestEntry)}`
-                  : ''
+                typeof o?.earliestEntry === 'number' ? `, to ${when(o.earliestEntry)}` : ''
               }`,
         ),
         h('dt', {}, 'Filled in'),
