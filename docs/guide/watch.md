@@ -5,7 +5,7 @@ the patient, except the **Stop** buttons next to things that are going on now.
 
 The page refreshes itself every 30 seconds, and whenever you come back to it.
 
-<img src="img/watch.png" width="300" alt="The top of Watch: the health row, the glucose number and the chart">
+<img src="./img/watch.png" width="300" alt="The top of Watch: the health row, the glucose number and the chart">
 
 ## The top bar
 
@@ -30,7 +30,7 @@ by itself; see [Tune](tune.md#test-mode)), the offer to
 
 ## Glucose now
 
-<img src="img/watch-chart.png" width="300" align="right" alt="The glucose number, the real blood glucose and the chart">
+<img src="./img/watch-chart.png" width="300" align="right" alt="The glucose number, the real blood glucose and the chart">
 
 - **The big number** is the last sensor reading, in mg/dL: what the loop sees. Next to it is the
   trend arrow (→ steady, ↗ rising, ↑ rising fast, ⇈ very fast, and the same downwards) and a word
@@ -61,7 +61,7 @@ by itself; see [Tune](tune.md#test-mode)), the offer to
 
 ## The loop's picture against the truth
 
-<img src="img/watch-compare.png" width="300" align="right" alt="The loop thinks, against really">
+<img src="./img/watch-compare.png" width="300" align="right" alt="The loop thinks, against really">
 
 A loop works from what it is told and what the sensor says. Phantom knows the truth. This card
 puts them side by side, from the loop's last report to Nightscout:
@@ -86,7 +86,7 @@ Under the card: when the loop last reported. If it has not reported, the card sa
 
 ## The body right now
 
-<img src="img/watch-body.png" width="300" align="right" alt="Meters for the body, and what is going on now">
+<img src="./img/watch-body.png" width="300" align="right" alt="Meters for the body, and what is going on now">
 
 Meters for how the body is working at this moment, each against normal (100 %). A meter that is
 off normal is highlighted.
@@ -115,7 +115,7 @@ out* and have no Stop button.
 
 ## What happened
 
-<img src="img/watch-happened.png" width="300" align="right" alt="A list of what happened, newest first">
+<img src="./img/watch-happened.png" width="300" align="right" alt="A list of what happened, newest first">
 
 Everything in the chart's time window, newest first.
 

@@ -53,10 +53,10 @@ The page has four areas, picked from the bar at the bottom of a phone (on a wide
 stays on the left and the other three share the right):
 
 <p>
-<img src="img/watch.png" width="190" alt="Watch: the glucose number and chart">
-<img src="img/act.png" width="190" alt="Act: tiles for things to do to the patient">
-<img src="img/tune.png" width="190" alt="Tune: the patient's settings">
-<img src="img/connect.png" width="190" alt="Connect: the Nightscout link">
+<img src="./img/watch.png" width="190" alt="Watch: the glucose number and chart">
+<img src="./img/act.png" width="190" alt="Act: tiles for things to do to the patient">
+<img src="./img/tune.png" width="190" alt="Tune: the patient's settings">
+<img src="./img/connect.png" width="190" alt="Connect: the Nightscout link">
 </p>
 
 - **Watch**: what is happening. The sensor reading the loop sees, the real blood glucose it

@@ -21,7 +21,8 @@ stress, illness, site problems and other disturbances, including carbs the loop 
 
 ## Run it
 
-New to Phantom? The [user guide](docs/guide/README.md) walks through all of it with pictures.
+New to Phantom? The [user guide](docs/guide/README.md) walks through all of it with pictures. All
+the docs are also a website: **[infusionset.github.io/Phantom](https://infusionset.github.io/Phantom/)**.
 
 You need a Nightscout site you control and an access token for it. In Nightscout's Admin Tools:
 
@@ -105,6 +106,10 @@ routes are in [docs/api.md](docs/api.md#androidaps). Pairing is tested against P
 implementation of both sides; it has not yet been tried with a real AndroidAPS phone.
 
 ## Docs
+
+Also published as a website at [infusionset.github.io/Phantom](https://infusionset.github.io/Phantom/),
+built from `docs/` by [.github/workflows/pages.yml](.github/workflows/pages.yml) on every push to
+`main` (VitePress; `cd docs && npm ci && npm run dev` to preview it).
 
 | Doc | What it is |
 | --- | --- |

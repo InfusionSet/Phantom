@@ -38,7 +38,7 @@ table of AndroidAPS settings for both set-ups.
 
 ## Pairing by PIN
 
-<img src="img/connect-aaps.png" width="300" align="right" alt="The AndroidAPS card under Connect, not paired">
+<img src="./img/connect-aaps.png" width="300" align="right" alt="The AndroidAPS card under Connect, not paired">
 
 Before you start:
 

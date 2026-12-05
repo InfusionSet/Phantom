@@ -2,7 +2,7 @@
 
 ## Logging in
 
-<img src="img/login.png" width="260" align="right" alt="The password box">
+<img src="./img/login.png" width="260" align="right" alt="The password box">
 
 With `PHANTOM_PASSWORD` set, the page asks for it first. Type it and press **Log in**. The browser
 then stays logged in for 30 days. **Log out** is at the bottom of [Connect](connect.md#this-phantom).
@@ -37,8 +37,8 @@ to learn from (its sensitivity detection, autosens, looks back up to a day). Whe
 has less than a week of readings, Phantom offers to fill in the weeks before with made-up ones.
 
 <p>
-<img src="img/seed-offer.png" width="260" alt="The offer to fill in history, at the top of Watch">
-<img src="img/seed-ask.png" width="260" alt="Asking how far back to fill in">
+<img src="./img/seed-offer.png" width="260" alt="The offer to fill in history, at the top of Watch">
+<img src="./img/seed-ask.png" width="260" alt="Asking how far back to fill in">
 </p>
 
 - The offer sits at the top of **Watch**. **Not now** hides it; it stays available under
@@ -55,8 +55,8 @@ has less than a week of readings, Phantom offers to fill in the weeks before wit
 - It needs `PHANTOM_PASSWORD` set. Without one the offer says so and has no **Fill in** button.
 
 <p>
-<img src="img/seed-progress.png" width="260" alt="Filling in: a progress bar">
-<img src="img/seed-done.png" width="260" alt="The glucose history after filling in">
+<img src="./img/seed-progress.png" width="260" alt="Filling in: a progress bar">
+<img src="./img/seed-done.png" width="260" alt="The glucose history after filling in">
 </p>
 
 While it runs, a progress bar shows how many readings are in. **Stop and remove** stops it and

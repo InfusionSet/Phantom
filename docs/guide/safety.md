@@ -18,7 +18,7 @@ from doing something big by accident.
 
 ## Arming insulin delivery
 
-<img src="img/connect-arming.png" width="300" align="right" alt="Insulin delivery commands: not armed, with the Arm button">
+<img src="./img/connect-arming.png" width="300" align="right" alt="Insulin delivery commands: not armed, with the Arm button">
 
 Even with a password and a pairing, Phantom will not ask AndroidAPS to deliver insulin until
 delivery is **armed**, and only for a while:

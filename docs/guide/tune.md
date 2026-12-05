@@ -6,7 +6,7 @@ on a card do nothing until it is saved.
 
 ## The patient
 
-<img src="img/tune.png" width="300" align="right" alt="The patient card: who, and the insulin in the pump">
+<img src="./img/tune.png" width="300" align="right" alt="The patient card: who, and the insulin in the pump">
 
 Phantom builds a body that a given set of pump settings is right for. Give AndroidAPS the same
 numbers in its profile and the loop starts out well tuned. Give it different numbers to test a
@@ -43,8 +43,8 @@ a steady glucose. The readings already in Nightscout stay there.
 ## How much the body varies
 
 <p>
-<img src="img/tune-variation.png" width="260" alt="How much the body varies: level, drift and chaos">
-<img src="img/tune-pattern.png" width="260" alt="The time-of-day pattern as 24 bars">
+<img src="./img/tune-variation.png" width="260" alt="How much the body varies: level, drift and chaos">
+<img src="./img/tune-pattern.png" width="260" alt="The time-of-day pattern as 24 bars">
 </p>
 
 A real body is never exactly its profile. This card sets how far Phantom's patient strays, in two
@@ -89,7 +89,7 @@ exactly. Watch shows a notice while it is on.
 
 ## Insulin and sensor
 
-<img src="img/tune-insulin.png" width="300" align="right" alt="Where the insulin comes from, and the sensor's noise">
+<img src="./img/tune-insulin.png" width="300" align="right" alt="Where the insulin comes from, and the sensor's noise">
 
 **Where the patient's insulin comes from**:
 
@@ -107,7 +107,7 @@ G6, 0 is a perfect sensor.
 
 ## Seed and starting over
 
-<img src="img/tune-start-over.png" width="300" align="right" alt="Asked before starting the patient over">
+<img src="./img/tune-start-over.png" width="300" align="right" alt="Asked before starting the patient over">
 
 **Random seed**: everything random in Phantom (the body's drift, the events it starts by itself,
 the sensor's noise) comes from this one number. The same seed and the same actions give the same

@@ -3,7 +3,7 @@
 Act is where you do things to the patient. Almost everything here is **kept from the loop**: it
 has to notice from glucose alone, as it would with a real person. That is the test.
 
-<img src="img/act.png" width="300" alt="Act: the Eat button and tiles grouped by what they act on">
+<img src="./img/act.png" width="300" alt="Act: the Eat button and tiles grouped by what they act on">
 
 Each tile opens a form. The tile's left edge tells you who will know about it:
 
@@ -13,7 +13,7 @@ Each tile opens a form. The tile's left edge tells you who will know about it:
 
 ## How the forms work
 
-<img src="img/act-stress.png" width="300" align="right" alt="The Stress form: how long, how strong, and what it will do">
+<img src="./img/act-stress.png" width="300" align="right" alt="The Stress form: how long, how strong, and what it will do">
 
 Every form has the same parts:
 
@@ -40,8 +40,8 @@ After you start something, a message at the bottom of the screen confirms it, it
 ## Eat
 
 <p>
-<img src="img/act-eat.png" width="260" alt="The Eat form: quick picks, carbs and how fast it digests">
-<img src="img/act-eat-end.png" width="260" alt="The end of the Eat form: whether the loop hears about it">
+<img src="./img/act-eat.png" width="260" alt="The Eat form: quick picks, carbs and how fast it digests">
+<img src="./img/act-eat-end.png" width="260" alt="The end of the Eat form: whether the loop hears about it">
 </p>
 
 One form for all eating.
@@ -71,7 +71,7 @@ To enter carbs the patient does **not** eat (a wrong carb count), use **Enter ca
 
 ## Things that happen to the body
 
-<img src="img/act-exercise.png" width="300" align="right" alt="The Exercise form">
+<img src="./img/act-exercise.png" width="300" align="right" alt="The Exercise form">
 
 Nobody tells the loop about any of these.
 
@@ -89,7 +89,7 @@ Nobody tells the loop about any of these.
 
 ## Insulin and the infusion site
 
-<img src="img/act-site-failure.png" width="300" align="right" alt="The Site failure form">
+<img src="./img/act-site-failure.png" width="300" align="right" alt="The Site failure form">
 
 The pump, and so the loop, believe every unit went in. What reaches the body is another matter.
 
@@ -104,7 +104,7 @@ The pump, and so the loop, believe every unit went in. What reaches the body is 
 
 ## The sensor
 
-<img src="img/act-sensor-fault.png" width="300" align="right" alt="The Sensor fault form: stuck, jump or drift">
+<img src="./img/act-sensor-fault.png" width="300" align="right" alt="The Sensor fault form: stuck, jump or drift">
 
 The body is fine. Only the readings the loop gets are wrong. The grey blood line on Watch's chart
 shows the truth underneath.
@@ -131,8 +131,8 @@ These stack on top of whatever else is going on: the meters on Watch show the re
 ## Tell AndroidAPS
 
 <p>
-<img src="img/act-aaps.png" width="260" alt="Tiles for commands to AndroidAPS">
-<img src="img/act-temp-target.png" width="260" alt="The Temp target form">
+<img src="./img/act-aaps.png" width="260" alt="Tiles for commands to AndroidAPS">
+<img src="./img/act-temp-target.png" width="260" alt="The Temp target form">
 </p>
 
 Commands to the loop itself, not the patient. How they reach AndroidAPS depends on whether
@@ -159,8 +159,8 @@ says which way they go now.
   reaches Nightscout, exactly as for the loop's own doses.
 
 <p>
-<img src="img/act-loop-mode.png" width="260" alt="The Loop mode form">
-<img src="img/act-profile-switch.png" width="260" alt="The Profile switch form">
+<img src="./img/act-loop-mode.png" width="260" alt="The Loop mode form">
+<img src="./img/act-profile-switch.png" width="260" alt="The Profile switch form">
 </p>
 
 Next: [Tune](tune.md).

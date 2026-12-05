@@ -5,7 +5,7 @@ pills at the top of [Watch](watch.md#the-health-row) lead here.
 
 ## Nightscout
 
-<img src="img/connect.png" width="300" align="right" alt="The Nightscout card: status, what was sent and read, the token's permissions">
+<img src="./img/connect.png" width="300" align="right" alt="The Nightscout card: status, what was sent and read, the token's permissions">
 
 The first line says how the link stands:
 
@@ -42,7 +42,7 @@ Under it:
 
 ## Glucose history
 
-<img src="img/connect-history.png" width="300" align="right" alt="The glucose history block">
+<img src="./img/connect-history.png" width="300" align="right" alt="The glucose history block">
 
 Inside the Nightscout card. It says how far back the real readings go and what Phantom has filled
 in, and holds **Fill in history…** and **Remove generated readings** for when the offer on Watch
@@ -54,8 +54,8 @@ was put away with **Not now**. See
 ## AndroidAPS
 
 <p>
-<img src="img/connect-aaps.png" width="260" alt="The AndroidAPS card: pairing">
-<img src="img/connect-arming.png" width="260" alt="Insulin delivery commands: arming">
+<img src="./img/connect-aaps.png" width="260" alt="The AndroidAPS card: pairing">
+<img src="./img/connect-arming.png" width="260" alt="Insulin delivery commands: arming">
 </p>
 
 - The first line says whether Phantom is paired with AndroidAPS, as which role and since when.
@@ -73,7 +73,7 @@ was put away with **Not now**. See
 
 ## This Phantom
 
-<img src="img/connect-about.png" width="300" align="right" alt="This Phantom: version, time zone, password">
+<img src="./img/connect-about.png" width="300" align="right" alt="This Phantom: version, time zone, password">
 
 - **Phantom**: its version and the patient model's version.
 - **Patient's time zone**: from `TZ`.
