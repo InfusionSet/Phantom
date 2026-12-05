@@ -21,6 +21,8 @@ stress, illness, site problems and other disturbances, including carbs the loop 
 
 ## Run it
 
+New to Phantom? The [user guide](docs/guide/README.md) walks through all of it with pictures.
+
 You need a Nightscout site you control and an access token for it. In Nightscout's Admin Tools:
 
 1. Add a role `phantom` with the permissions `api:entries:create`, `api:treatments:create` and
@@ -106,6 +108,7 @@ implementation of both sides; it has not yet been tried with a real AndroidAPS p
 
 | Doc | What it is |
 | --- | --- |
+| [docs/guide/](docs/guide/README.md) | **How to use Phantom**: installing it, the first start, every part of the page with phone screenshots, AndroidAPS pairing, the safety gates, troubleshooting |
 | [docs/api.md](docs/api.md) | The REST API: everything the page does, for scripts |
 | [docs/model.md](docs/model.md) | The patient model: equations, parameters and their sources, the body's own variability, the sensor, and what an implementation is checked against |
 | [docs/aaps-client-control.md](docs/aaps-client-control.md) | AndroidAPS's client-control protocol, as Phantom implements it, and what is not yet confirmed |
