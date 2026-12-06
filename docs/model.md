@@ -3,7 +3,8 @@
 **Answers:** How the bench "human" works as arithmetic: the equations, states, parameters with ranges and sources, how
 a patient is fitted to a basal rate, ISF and carb ratio, how insulin types and the loops' insulin curves compare, the
 body's own variability (insulin resistance that moves through the day, and seeded disturbances the loop is not
-told about), the sensor, and the curves and statistics an implementation is checked against.
+told about), the daily-life plan of an ordinary day (§7.7), the sensor, and the curves and statistics an
+implementation is checked against.
 
 **Status:** spec, 2026-12-04. This is the model Phantom implements, all of it, in `packages/model`. The
 TypeScript is checked against the outputs of a reference implementation: a small Python research model with no
@@ -634,6 +635,53 @@ is the loop's work, or a person's corrections (§9.3 shows both the size and the
 
 The sizes above are guided by the evidence and several are chosen here outright; they are checked through the
 statistics of §9.3. They are the part of this spec most in need of comparison with real traces (§11).
+
+### 7.7 Daily life
+
+The variability of §7.6 is what happens to a body; it leaves out what a person does. Without someone pressing buttons
+the patient never ate or exercised. The daily-life plan (`life.ts`, `planDay`) is that person: one local day of
+ordinary living, drawn from the seed. It is an input to the model, like a button press, not part of the body: its
+steps reach the body through the same meal and disturbance events (§6, §7.2, §7.5), and the server carries them out
+at their times ([design §4.5](design.md#45-daily-life)).
+
+**The day's randomness.** A day's plan depends only on the seed, the day's number (whole days from 1970-01-01 to its
+local date) and the options, never on the days before. Its streams are `streamSeed(streamSeed(seed, 64), day)` and
+then one sub-stream per part (0 the clock, 1 meals, 2 snacks, 3 exercise, 4 the messy parts, 5 stress and illness),
+so changing how often there is exercise leaves what is eaten and how it is entered as it was. Stream 64 is clear of
+the body's (0–15), sensor events (16) and the seeded history's routine and sensors (40 onward).
+
+**The day,** with the defaults (all settable; weekday times, the weekend later by `weekendLater` = 90 minutes for
+waking, bed and breakfast, and by half that for lunch and dinner):
+
+| Part | Drawn as | Default |
+|---|---|---|
+| Waking, bed | the set time ± 20 / ± 30 minutes; bed at least 12 hours after waking | 07:00, 23:00 |
+| Breakfast | set time ± `timeSpread`, at least 15 minutes after waking; skipped 10 % of weekdays, 20 % of weekend days; fast 40 %, else mixed | 07:30, 45 g |
+| Lunch | ± `timeSpread`; skipped 5 %; mixed 80 %, slow 20 % | 12:30, 60 g |
+| Dinner | ± `timeSpread`, at least 90 minutes before bed; 15 % bigger at the weekend; mixed 70 / slow 20 / high-fat 10 %, at the weekend 50 / 20 / 30 % | 18:30, 75 g |
+| Meal size | set grams × (1 ± `sizeSpread`), uniform | ± 25 % |
+| Snacks | `snacksPerDay` on average (its whole part always, one more with the chance of its fraction); 10–25 g fast; at a waking time at least an hour from a meal and out of exercise | 1 a day |
+| Exercise | on a day with chance `exercisePerWeek` / 7. Brisk walk 30–60 min, run 25–50, bike ride 40–90, swim 30–45, gym 45–75, team sport 60–90, picked by weights 3 : 2.5 : 1.5 : 0.8 : 1.5 : 0.7; hard with chance 0 / 0.3 / 0.2 / 0.2 / 0.6 / 0.5 (§7.2); severity drawn per activity (0.5–0.8 for a walk up to 0.9–1.2 for a run or team sport). Weekdays in the morning (35 %, 20–60 minutes after waking) or after work (17:30–18:30); weekends morning, late morning (10:00–11:30) or evening. A meal that would fall from 30 minutes before to 30 minutes after it moves to 30 minutes after | 3 days a week |
+| Stressful stretch | on a day with chance `stressDayRate`; 60–180 minutes, severity 0.7–1.4 (§7.5); at work hours (09:00–16:00) on a weekday | 10 % of days |
+| Illness | on a day with chance `illnessRate`, starting at waking; 24–72 hours, severity 0.6–1.2 (§7.5) | 2 % of days |
+
+**The messy parts of entering food.** Each meal is entered on time, late (chance `lateRate`, 10–45 minutes after
+eating) or never (chance `missedRate`). An entered meal is counted wrong with chance `misjudgeRate`: by a factor of
+0.60–0.85 two times in three, else 1.15–1.40 (people under-count more often than over). Every entry is rounded to the
+nearest 5 g, as a person counts. A snack is entered on time, or never with chance `hiddenSnackRate`. Defaults: 10 %
+never, 15 % late, 30 % counted wrong, half the snacks never entered.
+
+| Part | Entered | Counted wrong |
+|---|---|---|
+| Meals | on time 75 %, late 15 %, never 10 % | 30 % of those entered |
+| Snacks | on time 50 %, never 50 % | rounded to 5 g only |
+
+A late entry is the carbs entered when the person remembers, dated then, not back-dated to the meal: the loop sees the
+glucose rise first and the carbs afterwards. No bolus goes with any entry, as with the Eat button: the loop has to
+cover the carbs itself.
+
+These are chosen to look like an ordinary week, not fitted to data; they sit beside the body's own random snacks and
+missed meals of §7.6, which go on as before (set `snack_rate` and `missed_meal_rate` to 0 to leave only the plan).
 
 ## 8. Numerics, sensor and randomness
 

@@ -42,6 +42,7 @@ const { values: opt } = parseArgs({
     browser: { type: 'string', default: 'chrome' },
     list: { type: 'boolean', default: false },
     'login-wait': { type: 'string', default: '15' },
+    timezone: { type: 'string' },
   },
 });
 
@@ -84,6 +85,7 @@ export const SHOTS: Shot[] = [
   { name: 'watch-body', tab: 'watch', at: { css: 'section[aria-labelledby="h-body"]' } },
   // Act
   { name: 'act', tab: 'act' },
+  { name: 'act-life', tab: 'act', at: { css: '#act-life .card' } },
   { name: 'act-aaps', tab: 'act', at: { css: '#act-aaps' } },
   { name: 'act-eat', tab: 'act', open: { css: '#act-body .tile.eat' } },
   { name: 'act-eat-end', tab: 'act', open: { css: '#act-body .tile.eat' }, end: true },
@@ -322,6 +324,8 @@ async function main(): Promise<void> {
     hasTouch: true,
     colorScheme: scheme,
     reducedMotion: 'reduce',
+    // The page shows times in the browser's zone; this makes it the patient's.
+    ...(opt.timezone !== undefined ? { timezoneId: opt.timezone } : {}),
   } as const;
   const blocked: string[] = [];
 

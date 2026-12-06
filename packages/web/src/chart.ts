@@ -320,7 +320,10 @@ const SHORT: Record<string, string> = {
 
 export function eventText(e: PhantomEvent, short = false): string {
   const grams = e.params['grams'];
-  const name = (short ? SHORT[e.kind] : undefined) ?? kindName(e.kind, e.label);
+  const name =
+    e.source === 'life'
+      ? e.label
+      : ((short ? SHORT[e.kind] : undefined) ?? kindName(e.kind, e.label));
   return typeof grams === 'number' ? `${name} ${num(grams, 1)} g` : name;
 }
 

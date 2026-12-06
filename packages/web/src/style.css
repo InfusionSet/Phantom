@@ -1618,3 +1618,23 @@ form details.more {
   padding-top: 0;
   border-top: 0;
 }
+
+/* ---------------------------------------------------------------- act: daily life */
+
+.life h4 {
+  margin: 14px 0 6px;
+  font-size: 0.93rem;
+}
+
+.life-plan .row.skipped,
+.life-plan .row.cancelled {
+  opacity: 0.55;
+}
+
+.life-plan .row.done strong {
+  font-weight: 600;
+}
+
+.life-reason {
+  display: block;
+}

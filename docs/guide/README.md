@@ -39,7 +39,7 @@ infusion site or its sensor. You decide whether the loop is told.
 | [1. Install](install.md) | Docker, Docker Compose, the Unraid template, the Nightscout token and its permissions, the password |
 | [2. First start](first-start.md) | Logging in, starting the patient, filling in a fresh Nightscout's history, setting up AndroidAPS |
 | [3. Watch](watch.md) | The glucose chart, the loop's picture against the truth, what the body is doing, what happened |
-| [4. Act](act.md) | Eating, the things that happen to the body, insulin and site trouble, sensor trouble, commands to AndroidAPS |
+| [4. Act](act.md) | The daily-life mode (the patient eats, exercises and sleeps by itself), eating, the things that happen to the body, insulin and site trouble, sensor trouble, commands to AndroidAPS |
 | [5. Tune](tune.md) | Who the patient is, how much its body varies by itself, where its insulin comes from, the seed, starting over |
 | [6. Connect](connect.md) | The Nightscout link, the glucose history, AndroidAPS pairing and arming, facts about this Phantom |
 | [7. AndroidAPS](androidaps.md) | The two ways Phantom sends commands into AndroidAPS, and pairing by PIN step by step |
@@ -62,7 +62,8 @@ stays on the left and the other three share the right):
 - **Watch**: what is happening. The sensor reading the loop sees, the real blood glucose it
   cannot see, a chart of both, and what the loop believes set against the truth.
 - **Act**: do something to the patient. Eat, exercise, get ill, lose insulin at the site, break
-  the sensor. And send commands to AndroidAPS itself.
+  the sensor. Or switch on daily life, and the patient eats, exercises and sleeps by itself. And
+  send commands to AndroidAPS itself.
 - **Tune**: who the patient is and how its body behaves. Change these between test runs, not in
   the middle of one.
 - **Connect**: the links to Nightscout and AndroidAPS, and whether they are healthy.

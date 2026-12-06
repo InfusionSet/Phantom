@@ -54,6 +54,7 @@ Options:
 | `--mask-file <file>` | Default `mask.local.json` here. |
 | `--browser chromium` | Playwright's own Chromium instead of the installed Chrome (`npx playwright-core install chromium` first). |
 | `--login-wait <minutes>` | How long to wait for a login. Default 15. |
+| `--timezone <zone>` | The time zone the page shows times in, e.g. `Europe/London`: the patient's `TZ`, when it differs from this computer's. |
 
 `mask.local.json` maps each private string to what to show instead:
 

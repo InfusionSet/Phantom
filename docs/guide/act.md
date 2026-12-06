@@ -11,6 +11,46 @@ Each tile opens a form. The tile's left edge tells you who will know about it:
 - **Green**: the loop is told, through Nightscout.
 - **Blue**: a command to AndroidAPS itself (at the bottom of the page).
 
+## Daily life
+
+<img src="./img/act-life.png" width="300" align="right" alt="Daily life: the switch and today's plan, with what has happened of it">
+
+Left alone, the patient never eats or moves, and the loop has nothing to do. Tick **The patient
+lives an ordinary day by itself** and it does the ordinary things on its own:
+
+- wakes and goes to bed, later at the weekend;
+- eats breakfast, lunch and dinner at about the times you set, at varied sizes and speeds (a
+  pizza night now and then), and the odd snack;
+- exercises on some days: a walk, a run, a bike ride, a swim, the gym, a team sport;
+- and gets things wrong, as people do: a meal entered late or never, carbs counted wrong, a snack
+  nobody entered, sometimes a stressful afternoon or the start of an illness.
+
+Each day's plan is new, drawn from the [seed](tune.md#seed-and-starting-over), so the same seed
+gives the same days. The card lists today's plan: what is **done**, what is **coming**, and what was
+**skipped** (it was already past when you switched it on, or Phantom was paused then). Green dots
+are food the loop is told about, orange ones what it is not. Untick the box and the rest of
+today's plan is **cancelled**; what already happened goes on (a meal still digests).
+
+What happened also shows under **What happened** on [Watch](watch.md), tagged *daily life*, and
+in Nightscout as a person would log it:
+
+- food that is entered goes in as **carbs** the loop uses, with the grams the person counted (which
+  a misjudged meal makes different from what was eaten), late if it was entered late;
+- **exercise** goes in as an *Exercise* entry with its length;
+- food nobody entered, waking, bed, stress and illness go in as **Notes**, which hold no carbs, so
+  the loop cannot use them. Untick **Notes in Nightscout** under *Shape the day* to leave them out.
+
+For AndroidAPS to take the carbs it has to accept carbs from Nightscout (see
+[AndroidAPS](androidaps.md)): Phantom's entries arrive the same way as the Eat button's.
+
+**Shape the day** sets the weekday wake and bed times, how much later the weekend runs, each
+meal's time and usual carbs (0 for a meal never eaten), how much times and sizes vary, snacks a
+day, exercise days a week, and how often each messy part happens. Saving plans the rest of today
+again; what already happened stays. It is off by default, because it writes carb entries into
+Nightscout.
+
+<br clear="right">
+
 ## How the forms work
 
 <img src="./img/act-stress.png" width="300" align="right" alt="The Stress form: how long, how strong, and what it will do">
