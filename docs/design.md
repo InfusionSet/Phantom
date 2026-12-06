@@ -357,6 +357,30 @@ each needs from it:
 - The AAPS-only parts do not apply to them: the micro-bolus flag, loop-mode records, client control. Commands to
   Loop or Trio are not planned.
 
+### 2.9 What AndroidAPS does with the treatments Phantom writes
+
+Added 2026-12-05 with the daily-life mode (§4.5), which writes a treatment for most of what the patient does. Read from
+AndroidAPS 4.0 (`nightscout/AndroidAPS`, the `v4.0.0` merge), so that "announced" means what it says:
+
+- **A non-zero `carbs` field makes a carb entry, whatever the `eventType`.** AndroidAPS's mapper
+  (`core/nssdk/.../mapper/TreatmentMapper.kt`, `RemoteTreatment.toTreatment`) checks `insulin > 0` first (a bolus),
+  then `carbs != 0` (carbs), and only then looks at `eventType`. A `Note` with `carbs: 30` would be 30 g of carbs.
+- **It takes the carbs when it accepts carbs from Nightscout:** `ns_receive_carbs` on, which needs hardened mode off
+  (set-up 2 of §2.6). Or on a **Full sync** from the NSClient screen, which takes every record whatever the switches
+  say (`NsIncomingDataProcessor.processTreatments`, `doFullSync`). AndroidAPS then counts the carbs in its COB.
+- **`Exercise` and `Note` become therapy events** (the same mapper's therapy-event branch) when
+  `ns_receive_therapy_events` is on (or on a full sync). AndroidAPS shows them on its chart and in its treatments
+  list; nothing in its algorithms doses from them. (An activity temp target is how a person tells AndroidAPS about
+  exercise in a way it acts on; the mode does not set one.)
+- **In set-up 1 (client control on) AndroidAPS ignores all of these.** Phantom's carb entries then reach Nightscout
+  but not the loop, for the Eat button's "tell the loop" as much as for the daily-life mode. Sending them signed
+  instead (`batch_prepare` with carbs, §2.4) is open.
+
+So Phantom writes a `carbs` field only on food the loop is told about: a `Carb Correction`, as the Eat button always
+has (AndroidAPS itself uploads carbs of 12 g and more as `Meal Bolus`; it treats both the same). Food it is not told
+about goes, if anywhere, into a `Note` whose text alone says what was eaten. Nightscout's own COB likewise counts only
+the `carbs` field.
+
 ## 3. Architecture
 
 TypeScript throughout: the server on Node.js (the current long-term-support release) and the UI in the browser,
@@ -479,6 +503,28 @@ a replay draws the same numbers and the body's own wandering is not re-rolled.
   with their past times (§2.2), so AAPS starts with history.
 - After the container was stopped, the engine advances over the gap from the ledger and uploads only the current
   reading.
+
+### 4.5 Daily life
+
+Added 2026-12-05. Left alone the patient never ate or moved, so the loop was never challenged and Nightscout showed a
+flat day. The daily-life mode (the `life` settings, [api.md](api.md#daily-life)) makes the patient do the ordinary
+things by itself:
+
+- **A plan a day.** At the first tick of each local day (or when the mode is switched on) the model's `planDay` draws
+  the day from the seed and the date ([model §7.7](model.md#77-daily-life)); `life.ts` keeps it in `/config/life.json`
+  with each step's status. Yesterday's plan is kept while a step of it (a bedtime after midnight) is still to come.
+- **Carried out on the tick.** Each tick, before the patient is advanced, the steps due are carried out in time order,
+  each at its own time: the body takes it through the same `apply` as a button (the patient advances to the step's
+  minute first), it is logged as an event with `source: "life"`, and its treatment goes to Nightscout (§2.9). The
+  body's own disturbances are untouched; this is a second source of events, not a second event system.
+- **Not piled up.** A step more than 30 minutes late (Phantom paused or stopped through it) is skipped. Switching the
+  mode on skips what was already past today; switching it off cancels the rest; a change of its settings or of the
+  seed while on plans the rest of today again, keeping what has happened and a late carb entry still owed for a meal
+  already eaten.
+- **Off by default.** The other defaults make the patient behave like a person by itself (variability at
+  `realistic`), but this one writes carb entries into Nightscout, which AndroidAPS may act on, and nothing else in
+  Phantom writes a treatment without being asked. It stays off on an upgrade too. Test mode does not switch it off:
+  the plan is an input, like a button, and is seeded, so a test-mode run with it on is still repeatable.
 
 ## 5. REST API
 

@@ -1,15 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ActionError, findAction, validateParams } from './actions.js';
+import { DailyLife, type PlannedStep } from './life.js';
 import type { NightscoutLink } from './nightscout-link.js';
 import type { Direction, SgvEntry, StoredDoc } from './nightscout.js';
 import { applySettingsPatch, withDefaults, type Settings } from './settings.js';
 import type { JsonStore } from './storage.js';
 import { utcOffsetMinutes } from './time.js';
+import { APP_NAME, carbTreatment, lifeEvent, plainTreatment } from './treatments.js';
 
-export { utcOffsetMinutes };
-
-/** The `app` field on everything Phantom writes to Nightscout. */
-export const APP_NAME = 'phantom';
+export { APP_NAME, utcOffsetMinutes };
 
 /** One CGM reading Phantom produced, with the plasma glucose behind it. */
 export interface Reading {
@@ -20,8 +19,8 @@ export interface Reading {
 }
 
 /**
- * Something that happened to the patient: a button press or API call (`user`), or a
- * disturbance the body drew by itself (`random`).
+ * Something that happened to the patient: a button press or API call (`user`), a disturbance
+ * the body drew by itself (`random`), or a step of the daily-life plan (`life`).
  */
 export interface PhantomEvent {
   id: string;
@@ -30,16 +29,21 @@ export interface PhantomEvent {
   /** When it starts, ms since epoch. */
   at: number;
   params: Record<string, number | string>;
-  /** Written to Nightscout, so the loop knows about it. */
+  /**
+   * Told to the loop: written to Nightscout as a carb entry it can use. (An Exercise or Note
+   * treatment is logged in Nightscout, but is not this: no loop doses from it.)
+   */
   announced: boolean;
-  source: 'user' | 'random';
+  source: 'user' | 'random' | 'life';
   /** Whether the patient model acted on it. */
   applied: boolean;
   /** The model's id for a disturbance or sensor fault, to cancel it by. */
   modelId?: string;
-  /** The Nightscout treatment id, for announced events that were written. */
+  /** The Nightscout treatment id, for events that were written there. */
   nightscoutId?: string;
-  /** Why an announced event did not reach Nightscout, if it did not. */
+  /** The `eventType` it was written to Nightscout with. */
+  nightscoutType?: string;
+  /** Why an event did not reach Nightscout, if it did not. */
   nightscoutError?: string;
 }
 
@@ -112,6 +116,8 @@ export class Engine {
   private readings: Reading[] = [];
   private events: PhantomEvent[] = [];
   lastTickAt: number | null = null;
+  /** The daily-life mode's plans (life.ts). */
+  readonly life: DailyLife;
 
   constructor(
     private readonly store: JsonStore,
@@ -119,13 +125,16 @@ export class Engine {
     readonly sim: Simulation,
     private readonly timeZone: string,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.life = new DailyLife(store, timeZone);
+  }
 
   async load(): Promise<void> {
     this.settings = withDefaults(await this.store.read<Partial<Settings>>('settings'));
     this.readings = (await this.store.read<Reading[]>('readings')) ?? [];
     this.events = (await this.store.read<PhantomEvent[]>('events')) ?? [];
     await this.link.load();
+    await this.life.load();
     const saved = await this.store.read<unknown>('patient');
     if (!(this.sim.load?.(saved, this.settings) ?? false)) {
       this.sim.reset(this.settings, this.now());
@@ -154,6 +163,7 @@ export class Engine {
     if (ns.readBack) await this.link.pull();
 
     if (this.settings.simulation.running) {
+      await this.liveDay(at);
       const r = this.sim.step(at, this.loopInputs());
       this.collectBodyEvents();
       if (r !== undefined && r.sgv !== null) {
@@ -275,18 +285,64 @@ export class Engine {
 
   /** The Nightscout treatment for an announced event. */
   private announcement(e: PhantomEvent): Record<string, unknown> {
-    const base = {
-      date: e.at,
-      created_at: new Date(e.at).toISOString(),
-      utcOffset: utcOffsetMinutes(this.timeZone, e.at),
-      app: APP_NAME,
-      enteredBy: 'Phantom',
-      notes: `Phantom ${e.label} (${e.id})`,
-    };
+    const notes = `Phantom ${e.label} (${e.id})`;
     if (e.kind === 'meal') {
-      return { ...base, eventType: 'Carb Correction', carbs: e.params['grams'] };
+      return carbTreatment(e.at, e.params['grams'] as number, notes, this.timeZone);
     }
-    return { ...base, eventType: 'Note' };
+    return plainTreatment('Note', e.at, notes, this.timeZone);
+  }
+
+  // ---------------------------------------------------------------- daily life
+
+  /** The daily-life plan for GET /api/life: today's steps and what became of each. */
+  lifeView(): Record<string, unknown> {
+    return this.life.view(this.settings, this.now());
+  }
+
+  /** Carries out the daily-life steps due by `at` (each at its own time), then saves the plan. */
+  private async liveDay(at: number): Promise<void> {
+    if (!this.settings.life.enabled) return;
+    const due = this.life.due(this.settings, at);
+    // Saved after each step, so a restart part-way through never carries one out twice.
+    for (const step of due) {
+      await this.liveStep(step);
+      await this.life.save();
+    }
+    await this.life.save();
+  }
+
+  /** One step of the day: to the body, to Phantom's log, and to Nightscout as a person would. */
+  private async liveStep(ps: PlannedStep): Promise<PhantomEvent> {
+    const plan = lifeEvent(ps, this.settings.life.notes);
+    const event: PhantomEvent = {
+      id: randomUUID(),
+      kind: plan.kind,
+      label: ps.step.label,
+      at: ps.at,
+      params: plan.params,
+      announced: plan.announced,
+      source: 'life',
+      applied: plan.body === undefined,
+    };
+    if (plan.nightscout !== undefined && (plan.announced || this.link.getStatus().configured)) {
+      const doc = plan.nightscout(ps.at, `${plan.note} (${event.id})`, this.timeZone);
+      event.nightscoutType = String(doc['eventType']);
+      try {
+        event.nightscoutId = await this.link.createTreatment(doc);
+      } catch (e) {
+        event.nightscoutError = e instanceof Error ? e.message : String(e);
+      }
+    }
+    if (plan.body !== undefined) {
+      const result = this.sim.apply({ ...event, params: plan.body }, ps.at, this.loopInputs());
+      event.applied = result.applied;
+      if (result.modelId !== undefined) event.modelId = result.modelId;
+    }
+    this.collectBodyEvents();
+    this.pushEvent(event);
+    this.life.done(ps, event.id);
+    await this.store.write('events', this.events);
+    return event;
   }
 
   async updateSettings(patch: unknown): Promise<Settings> {
@@ -294,6 +350,7 @@ export class Engine {
     const next = applySettingsPatch(prev, patch);
     this.settings = next;
     await this.store.write('settings', this.settings);
+    await this.lifeSettingsChanged(prev, next);
     const changed =
       JSON.stringify(prev.model) !== JSON.stringify(next.model) ||
       prev.simulation.seed !== next.simulation.seed;
@@ -304,6 +361,29 @@ export class Engine {
       await this.saveModel();
     }
     return this.settings;
+  }
+
+  /**
+   * Switched off: the rest of the day's plan is cancelled. Switched on, or its settings or the
+   * seed changed while on: today is planned again from now.
+   */
+  private async lifeSettingsChanged(prev: Settings, next: Settings): Promise<void> {
+    const wasOn = prev.life.enabled;
+    const isOn = next.life.enabled;
+    // What shapes the plan: everything but the switch and the notes.
+    const shape = (s: Settings): string => JSON.stringify({ ...s.life, enabled: 0, notes: 0 });
+    const now = this.now();
+    if (wasOn && !isOn) {
+      this.life.stop();
+    } else if (
+      isOn &&
+      (!wasOn || shape(prev) !== shape(next) || prev.simulation.seed !== next.simulation.seed)
+    ) {
+      this.life.replan(next, now);
+    } else {
+      return;
+    }
+    await this.life.save();
   }
 
   /** Starts the patient over from the seed, forgetting readings and events. */

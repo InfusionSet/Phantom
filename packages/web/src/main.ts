@@ -5,6 +5,7 @@ import { Aaps } from './aaps';
 import { Act } from './act';
 import { Connect } from './connect';
 import { $, button, guarded, h } from './dom';
+import { Life } from './life';
 import { Seed } from './seed';
 import { Tune } from './tune';
 import { Watch } from './watch';
@@ -53,6 +54,7 @@ showTab();
 
 const watch = new Watch(openTab, () => refresh());
 const act = new Act($('act-body'), () => refresh());
+const life = new Life($('act-life'), () => refresh());
 const tune = new Tune(
   $('tune-body'),
   () => refresh(),
@@ -111,6 +113,7 @@ async function refresh(): Promise<void> {
     api.history(hours),
     // AndroidAPS is a side matter: the page works without it.
     aaps.refresh().catch(() => undefined),
+    life.refresh().catch(() => undefined),
   ]);
   showSim(state);
   watch.showState(state);
@@ -149,7 +152,7 @@ void guarded(async () => {
   act.show(actions, variability);
   connect.setInfo(about, auth);
   connect.showSettings(settings);
-  await Promise.all([tune.load(), refresh()]);
+  await Promise.all([tune.load(), life.load(), refresh()]);
   await seed.load();
 });
 

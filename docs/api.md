@@ -101,6 +101,18 @@ change; an unknown key or a wrong type is refused rather than ignored.
     "deterministic": false,
     "insulinSource": "loop", "manualBasal": null,
     "sensorSd": 7.9
+  },
+  "life": {
+    "enabled": false,
+    "wake": "07:00", "bed": "23:00", "weekendLater": 90,
+    "breakfast": { "time": "07:30", "grams": 45 },
+    "lunch": { "time": "12:30", "grams": 60 },
+    "dinner": { "time": "18:30", "grams": 75 },
+    "timeSpread": 30, "sizeSpread": 0.25,
+    "snacksPerDay": 1, "exercisePerWeek": 3,
+    "missedRate": 0.1, "lateRate": 0.15, "misjudgeRate": 0.3, "hiddenSnackRate": 0.5,
+    "stressDayRate": 0.1, "illnessRate": 0.02,
+    "notes": true
   }
 }
 ```
@@ -129,6 +141,7 @@ change; an unknown key or a wrong type is refused rather than ignored.
 - `model.insulinSource`: `loop` or `manual`; with `manual`, `manualBasal` (U/h, `null` for the
   patient's basal) is the only basal.
 - `model.sensorSd`: the sensor's noise, mg/dL.
+- `life`: the daily-life mode, below ([Daily life](#daily-life)).
 
 The Nightscout address and token are not settings: they are environment variables (see the README).
 
@@ -155,7 +168,8 @@ optional one left out is drawn the way the body would draw it. It answers `201` 
 ```
 
 `modelId` names a disturbance or sensor fault in the patient, for cancelling it. Events with
-`source: "random"` are ones the body or the sensor started by itself.
+`source: "random"` are ones the body or the sensor started by itself, and `source: "life"` ones
+the daily-life mode carried out ([below](#daily-life)).
 
 Only `meal` is announced: it is also written to Nightscout as a `Carb Correction` treatment with
 `carbs`, `app: "phantom"` and `enteredBy: "Phantom"`, with no bolus, so the loop has to cover it. The
@@ -185,6 +199,96 @@ event then carries `nightscoutId`, or `nightscoutError` if Nightscout refused it
 | `sensor_fault` | A stuck, jumping or drifting sensor. | `fault` stuck / jump / drift, `minutes`; for a jump `jump` in mg/dL (−100 to 100, default 30); for a drift `drift` in % reached by the end (−50 to 50, default 20). Each is refused with another fault. |
 
 `GET /api/events?hours=6` lists the events in a window.
+
+## Daily life
+
+Left alone, the patient never eats or moves. With the daily-life mode on, it lives an ordinary day
+by itself: it wakes and goes to bed, eats breakfast, lunch and dinner and the odd snack, exercises
+on some days, and gets the messy parts wrong at the rates set: a meal entered late or never, carbs
+counted wrong, a snack nobody entered, now and then a stressful stretch or the start of an illness.
+Each step happens to the body, shows in the events (`source: "life"`) and goes to Nightscout the
+way a person would log it.
+
+Switch it on or off, and shape the day, through the `life` section of the settings:
+
+```sh
+curl -X PUT http://<phantom>:8080/api/settings   -H 'Authorization: Bearer <password>' -H 'content-type: application/json'   -d '{"life": {"enabled": true, "dinner": {"time": "19:00", "grams": 90}}}'
+```
+
+| Setting | Default | What it is |
+| --- | --- | --- |
+| `enabled` | `false` | The switch. Off by default: it writes carb entries into Nightscout, and nothing else in Phantom writes a treatment without being asked. Switching it off cancels the rest of the day's plan. |
+| `wake`, `bed` | `07:00`, `23:00` | Weekday times, `"HH:MM"`. A bedtime earlier than waking is after midnight. |
+| `weekendLater` | 90 | Minutes (0–240) the weekend runs later: waking, bed and breakfast by this, lunch and dinner by half. |
+| `breakfast`, `lunch`, `dinner` | 07:30 45 g, 12:30 60 g, 18:30 75 g | Each `{ "time": "HH:MM", "grams": 0–200 }`, the weekday time and typical carbs. 0 g: never eaten. |
+| `timeSpread` | 30 | Minutes (0–120) a meal's time varies either way. |
+| `sizeSpread` | 0.25 | Fraction (0–0.8) a meal's size varies either way. |
+| `snacksPerDay` | 1 | Snacks a day on average (0–6): 10–25 g of fast carbs, an hour from the meals. |
+| `exercisePerWeek` | 3 | Days a week with exercise (0–7): a walk, run, bike ride, swim, gym session or team sport. |
+| `missedRate` | 0.1 | Chance a meal is never entered. |
+| `lateRate` | 0.15 | Chance a meal is entered 10–45 minutes after it is eaten. `missedRate + lateRate` is at most 1. |
+| `misjudgeRate` | 0.3 | Chance a meal's carbs are counted 15–40 % wrong (too few two times in three). Every entry is rounded to 5 g. |
+| `hiddenSnackRate` | 0.5 | Chance a snack is not entered. |
+| `stressDayRate` | 0.1 | Chance a day has a stressful stretch of 1–3 hours. |
+| `illnessRate` | 0.02 | Chance a day starts an illness of one to three days. |
+| `notes` | `true` | Also write a `Note` for what the loop is not told. |
+
+The plan for a day comes from the seed and the local date, so the same seed gives the same day;
+[model §7.7](model.md#77-daily-life) has how it is drawn. Switching the mode on plans today, and
+skips what was already past. Changing these settings or the seed while it is on plans the rest of
+today again; what has happened stays. A step Phantom was paused or stopped through (more than 30
+minutes late) is skipped, not piled up. The body's own random snacks and missed meals
+(`model.sources`) go on as before, on top.
+
+### What goes to Nightscout
+
+| Step | Event `kind` | Nightscout treatment |
+| --- | --- | --- |
+| Meal or snack entered on time | `meal` (`announced: true`) | `Carb Correction` with `carbs`: the grams the person entered, which a misjudged meal makes different from what was eaten |
+| Meal entered late | `carbs` when eaten, then `carb_entry` (`announced: true`) | at eating, a `Note` (with `notes` on); at the entry, `Carb Correction` with `carbs`, dated when entered |
+| Meal or snack never entered | `carbs` (`announced: false`) | a `Note` saying what was eaten, with no `carbs` field (with `notes` on), or nothing |
+| Exercise | `exercise` | `Exercise` with `duration` in minutes, always |
+| Waking, bed | `wake`, `sleep` | a `Note` (with `notes` on) |
+| Stressful stretch, illness | `stress`, `illness` | a `Note` (with `notes` on) |
+
+Every treatment carries `app: "phantom"`, `enteredBy: "Phantom"`, `date`, `created_at`,
+`utcOffset` and `notes` text that starts `Phantom daily life:`. The event records the
+`nightscoutType` it went as and its `nightscoutId`, or `nightscoutError`. A carb entry is written
+even when Nightscout is not set up (and then fails, as the Eat button's does); the plain ones only
+when it is.
+
+**Announced means the loop can use it.** AndroidAPS makes any synced treatment with a non-zero
+`carbs` field a carb entry, whatever its `eventType`, when it accepts carbs from Nightscout. So only
+the told steps carry `carbs`; food the loop is not told about is never in one. `Exercise` and
+`Note` become therapy events in AndroidAPS, shown on its chart, and no algorithm doses from them.
+[Design §2.9](design.md#29-what-androidaps-does-with-the-treatments-phantom-writes) has the detail
+and the AndroidAPS settings this needs.
+
+`GET /api/life` shows the plan and what became of each step:
+
+```json
+{
+  "enabled": true,
+  "now": 1796457600000,
+  "today": {
+    "date": "2026-12-07",
+    "weekend": false,
+    "steps": [
+      { "id": "2026-12-07.0.20794-2", "at": 1796457480000, "kind": "eat", "label": "Breakfast",
+        "meal": "breakfast", "grams": 39, "type": "mixed", "entry": "on-time", "entered": 40, "delay": 0,
+        "status": "done", "eventId": "6f1c…" },
+      { "id": "2026-12-07.0.20794-3", "at": 1796473800000, "kind": "exercise", "label": "Run",
+        "activity": "run", "minutes": 40, "intensity": "moderate", "severity": 1.05, "status": "planned" }
+    ]
+  },
+  "earlier": []
+}
+```
+
+`status` is `planned`, `done` (with the `eventId` it became), `skipped` or `cancelled` (with a
+`reason`). `kind` is `wake`, `sleep`, `eat`, `entry` (a late meal's carb entry, with `meal`
+naming its meal's step), `exercise`, `stress` or `illness`. `earlier` holds yesterday's plan while
+a step of it (a bedtime after midnight) is still to come.
 
 ## The patient
 

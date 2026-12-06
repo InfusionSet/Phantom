@@ -139,6 +139,8 @@ export async function buildApp(
   app.get('/api/settings', () => engine.settings);
   app.put('/api/settings', async (req) => engine.updateSettings(req.body));
 
+  app.get('/api/life', () => engine.lifeView());
+
   app.get('/api/actions', () => ACTIONS);
   app.post<{ Params: { kind: string }; Body: { params?: Record<string, unknown> } | undefined }>(
     '/api/actions/:kind',

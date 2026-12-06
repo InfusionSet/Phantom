@@ -65,6 +65,9 @@ things happen every day. Watch › Going on now lists what the body started (*Th
 itself*). For a flat, repeatable patient, turn on [Test mode](tune.md#test-mode) or set the level to
 **Off**.
 
+With [Daily life](act.md#daily-life) on, the patient also eats and exercises by itself: its card
+on Act lists what it did today. Test mode does not stop it; untick it to stop.
+
 If glucose climbs or falls steadily even then, the loop's profile probably does not match the
 patient: compare AndroidAPS's basal, ISF and carb ratio with [Tune › The patient](tune.md#the-patient).
 

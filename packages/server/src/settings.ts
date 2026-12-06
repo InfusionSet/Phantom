@@ -4,6 +4,7 @@
  * are environment variables, not settings.)
  */
 import {
+  DEFAULT_LIFE,
   DISTURBANCE_KINDS,
   DRIFT,
   INSULINS,
@@ -13,6 +14,7 @@ import {
   isPatternClass,
   isPresetName,
   type InsulinType,
+  type LifeOptions,
   type Level,
   type PatternClass,
   type PresetName,
@@ -48,6 +50,44 @@ export interface ModelSettings {
   sensorSd: number;
 }
 
+/** A meal of the daily-life mode: its weekday time ("HH:MM") and typical carbs. */
+export interface LifeMeal {
+  time: string;
+  grams: number;
+}
+
+/**
+ * The daily-life mode (docs/model.md §7.7): the patient eats, exercises and sleeps by itself, from
+ * a plan drawn each local day from the seed, and each thing is logged, Nightscout included.
+ */
+export interface LifeSettings {
+  enabled: boolean;
+  /** Weekday waking and bed times, "HH:MM". */
+  wake: string;
+  bed: string;
+  /** Minutes later the weekend runs. */
+  weekendLater: number;
+  breakfast: LifeMeal;
+  lunch: LifeMeal;
+  dinner: LifeMeal;
+  /** Minutes a meal's time varies either way. */
+  timeSpread: number;
+  /** Fraction a meal's size varies either way. */
+  sizeSpread: number;
+  snacksPerDay: number;
+  exercisePerWeek: number;
+  /** Chances, 0 to 1: a meal never entered, entered late, counted wrong; a snack not entered. */
+  missedRate: number;
+  lateRate: number;
+  misjudgeRate: number;
+  hiddenSnackRate: number;
+  /** Chances a day brings a stressful stretch, or starts an illness. */
+  stressDayRate: number;
+  illnessRate: number;
+  /** Write Nightscout Notes for what the loop is not told (food not entered, waking, bed, stress, illness). */
+  notes: boolean;
+}
+
 export interface Settings {
   simulation: {
     /** The scheduler only advances the patient while running. */
@@ -64,6 +104,7 @@ export interface Settings {
     deviceName: string;
   };
   model: ModelSettings;
+  life: LifeSettings;
 }
 
 export const DEFAULT_MODEL: ModelSettings = {
@@ -84,10 +125,81 @@ export const DEFAULT_MODEL: ModelSettings = {
   sensorSd: 7.9,
 };
 
+/** "HH:MM" for a local minute of the day. */
+export function clockText(minute: number): string {
+  const m = ((Math.round(minute) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** The local minute of the day of "HH:MM" (or "H:MM"); undefined when it is not one. */
+export function clockMinute(text: unknown): number | undefined {
+  if (typeof text !== 'string') return undefined;
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text.trim());
+  if (m === null) return undefined;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/**
+ * Off by default, for a new install and an upgrade alike: it writes treatments (carbs among them)
+ * into Nightscout, and nothing else in Phantom writes a treatment without being asked.
+ */
+export const DEFAULT_LIFE_SETTINGS: LifeSettings = {
+  enabled: false,
+  wake: clockText(DEFAULT_LIFE.wake),
+  bed: clockText(DEFAULT_LIFE.bed),
+  weekendLater: DEFAULT_LIFE.weekendLater,
+  breakfast: { time: clockText(DEFAULT_LIFE.breakfast.time), grams: DEFAULT_LIFE.breakfast.grams },
+  lunch: { time: clockText(DEFAULT_LIFE.lunch.time), grams: DEFAULT_LIFE.lunch.grams },
+  dinner: { time: clockText(DEFAULT_LIFE.dinner.time), grams: DEFAULT_LIFE.dinner.grams },
+  timeSpread: DEFAULT_LIFE.timeSpread,
+  sizeSpread: DEFAULT_LIFE.sizeSpread,
+  snacksPerDay: DEFAULT_LIFE.snacksPerDay,
+  exercisePerWeek: DEFAULT_LIFE.exercisePerWeek,
+  missedRate: DEFAULT_LIFE.missedRate,
+  lateRate: DEFAULT_LIFE.lateRate,
+  misjudgeRate: DEFAULT_LIFE.misjudgeRate,
+  hiddenSnackRate: DEFAULT_LIFE.hiddenSnackRate,
+  stressDayRate: DEFAULT_LIFE.stressDayRate,
+  illnessRate: DEFAULT_LIFE.illnessRate,
+  notes: true,
+};
+
+/** The model's options for a day plan, from the settings. */
+export function lifeOptions(l: LifeSettings): LifeOptions {
+  const t = (text: string, fallback: number): number => clockMinute(text) ?? fallback;
+  const meal = (m: LifeMeal, d: { time: number; grams: number }) => ({
+    time: t(m.time, d.time),
+    grams: m.grams,
+  });
+  let bed = t(l.bed, DEFAULT_LIFE.bed);
+  const wake = t(l.wake, DEFAULT_LIFE.wake);
+  // A bedtime earlier in the clock than waking is after midnight.
+  if (bed <= wake) bed += 1440;
+  return {
+    wake,
+    bed,
+    weekendLater: l.weekendLater,
+    breakfast: meal(l.breakfast, DEFAULT_LIFE.breakfast),
+    lunch: meal(l.lunch, DEFAULT_LIFE.lunch),
+    dinner: meal(l.dinner, DEFAULT_LIFE.dinner),
+    timeSpread: l.timeSpread,
+    sizeSpread: l.sizeSpread,
+    snacksPerDay: l.snacksPerDay,
+    exercisePerWeek: l.exercisePerWeek,
+    missedRate: l.missedRate,
+    lateRate: l.lateRate,
+    misjudgeRate: l.misjudgeRate,
+    hiddenSnackRate: l.hiddenSnackRate,
+    stressDayRate: l.stressDayRate,
+    illnessRate: l.illnessRate,
+  };
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   simulation: { running: false, seed: 1 },
   nightscout: { upload: true, readBack: true, deviceName: 'Dexcom G6' },
   model: DEFAULT_MODEL,
+  life: DEFAULT_LIFE_SETTINGS,
 };
 
 export class SettingsError extends Error {}
@@ -211,6 +323,55 @@ function patchModel(next: ModelSettings, value: Patch): void {
   }
 }
 
+/** Numbers of the daily-life section: their ranges. */
+const LIFE_NUMBERS: Record<string, [number, number]> = {
+  weekendLater: [0, 240],
+  timeSpread: [0, 120],
+  sizeSpread: [0, 0.8],
+  snacksPerDay: [0, 6],
+  exercisePerWeek: [0, 7],
+  missedRate: [0, 1],
+  lateRate: [0, 1],
+  misjudgeRate: [0, 1],
+  hiddenSnackRate: [0, 1],
+  stressDayRate: [0, 1],
+  illnessRate: [0, 1],
+};
+
+function patchLife(next: LifeSettings, value: Patch): void {
+  for (const [k, v] of Object.entries(value)) {
+    const bad = (why = ''): never => {
+      throw new SettingsError(`bad life.${k}${why}`);
+    };
+    if (k === 'enabled' || k === 'notes') {
+      if (typeof v === 'boolean') next[k] = v;
+      else bad();
+    } else if (k === 'wake' || k === 'bed') {
+      if (clockMinute(v) !== undefined) next[k] = clockText(clockMinute(v) as number);
+      else bad(': a time "HH:MM"');
+    } else if (k === 'breakfast' || k === 'lunch' || k === 'dinner') {
+      if (!isObject(v)) bad(': an object { time, grams }');
+      const meal = { ...next[k] };
+      for (const [mk, mv] of Object.entries(v as Patch)) {
+        if (mk === 'time' && clockMinute(mv) !== undefined) {
+          meal.time = clockText(clockMinute(mv) as number);
+        } else if (mk === 'grams' && inRange(mv, 0, 200)) meal.grams = mv;
+        else throw new SettingsError(`bad life.${k}.${mk}`);
+      }
+      next[k] = meal;
+    } else if (Object.hasOwn(LIFE_NUMBERS, k)) {
+      const [lo, hi] = LIFE_NUMBERS[k] as [number, number];
+      if (inRange(v, lo, hi)) (next as unknown as Record<string, number>)[k] = v;
+      else bad(`: a number from ${lo} to ${hi}`);
+    } else {
+      throw new SettingsError(`unknown setting life.${k}`);
+    }
+  }
+  if (next.missedRate + next.lateRate > 1) {
+    throw new SettingsError('life.missedRate and life.lateRate together must be 1 or less');
+  }
+}
+
 /**
  * Applies a partial update. Only known keys of the right type are accepted, so a typo is an
  * error rather than silently ignored.
@@ -247,6 +408,9 @@ export function applySettingsPatch(current: Settings, patch: unknown): Settings 
       case 'model':
         patchModel(next.model, value);
         break;
+      case 'life':
+        patchLife(next.life, value);
+        break;
       default:
         throw new SettingsError(`unknown settings section "${section}"`);
     }
@@ -267,9 +431,20 @@ export function withDefaults(saved: Partial<Settings> | undefined): Settings {
       }
     }
   }
+  const life: LifeSettings = structuredClone(DEFAULT_LIFE_SETTINGS);
+  if (isObject(saved?.life)) {
+    for (const [k, v] of Object.entries(saved.life)) {
+      try {
+        patchLife(life, { [k]: v });
+      } catch {
+        // ignored, as for the model
+      }
+    }
+  }
   return {
     simulation: { ...DEFAULT_SETTINGS.simulation, ...saved?.simulation },
     nightscout: { ...DEFAULT_SETTINGS.nightscout, ...saved?.nightscout },
     model,
+    life,
   };
 }

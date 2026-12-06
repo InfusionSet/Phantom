@@ -8,6 +8,7 @@
 export * from './curves.js';
 export * from './fit.js';
 export * from './history.js';
+export * from './life.js';
 export { clamp, compensatedSum, roundHalfEven } from './num.js';
 export * from './patient.js';
 export * from './rng.js';

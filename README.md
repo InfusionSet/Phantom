@@ -13,7 +13,9 @@ Phantom runs as one Docker container with a small web page. It talks to the loop
 [Nightscout](https://nightscout.github.io/): Phantom uploads simulated CGM readings, the loop
 (set to use Nightscout as its BG source) reacts, and Phantom reads back what the loop did and
 applies it to the simulated body. From the web page, or its REST API, you add meals, exercise,
-stress, illness, site problems and other disturbances, including carbs the loop never hears about.
+stress, illness, site problems and other disturbances, including carbs the loop never hears about. Or
+switch on daily life, and the patient lives an ordinary day by itself: meals and snacks, exercise,
+sleep, and the odd meal entered late, wrong or never, each logged to Nightscout as a person would.
 
 > **Bench testing only.** Phantom is not a medical device. Never use it, or anything it shows, to
 > make treatment decisions for a person, and never point a loop that doses a real person at a

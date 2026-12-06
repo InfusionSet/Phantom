@@ -525,6 +525,13 @@ function eventRow(e: PhantomEvent): HTMLElement {
       ? tag('loop told', 'told')
       : tag(`Nightscout refused: ${e.nightscoutError ?? 'unknown'}`, 'bad')
     : tag('loop not told', 'secret');
+  // Logged in Nightscout in a form no loop doses from (a Note, Exercise).
+  const logged =
+    !e.announced && e.nightscoutType !== undefined
+      ? e.nightscoutId !== undefined
+        ? tag(`Nightscout: ${e.nightscoutType}`, 'plain')
+        : tag(`Nightscout refused: ${e.nightscoutError ?? 'unknown'}`, 'bad')
+      : null;
   return h(
     'li',
     { class: `row ${e.announced ? 'told' : 'secret'}${e.source === 'random' ? ' ring' : ''}` },
@@ -533,14 +540,16 @@ function eventRow(e: PhantomEvent): HTMLElement {
     h(
       'div',
       { class: 'row-text' },
-      h('strong', {}, kindName(e.kind, e.label)),
+      h('strong', {}, e.source === 'life' ? e.label : kindName(e.kind, e.label)),
       detail !== '' ? ` ${detail}` : '',
       e.applied ? '' : ' (not applied)',
       h(
         'span',
         { class: 'row-tags' },
         told,
+        logged,
         e.source === 'random' ? tag('by itself', 'plain') : null,
+        e.source === 'life' ? tag('daily life', 'plain') : null,
       ),
     ),
   );

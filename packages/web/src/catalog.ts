@@ -522,6 +522,9 @@ const EVENT_NAMES: Record<string, string> = {
   meal: 'Ate',
   snack: 'Snack',
   missed_meal: 'Meal nobody entered',
+  carb_entry: 'Carbs entered',
+  wake: 'Woke up',
+  sleep: 'Went to bed',
   stuck: 'Sensor stuck',
   jump: 'Sensor jump',
   drift: 'Sensor drift',
@@ -544,6 +547,15 @@ export function paramText(kind: string, params: Record<string, number | string>)
   if (typeof type === 'string') {
     parts.push(MEAL_TYPES.find((m) => m.value === type)?.label.toLowerCase() ?? type);
   }
+  // Daily life: how the meal was entered for the loop.
+  const entered = n('entered');
+  const delay = n('delay');
+  if (params['entry'] === 'never') parts.push('never entered');
+  else if (params['entry'] === 'late' && entered !== undefined) {
+    parts.push(`${num(entered, 1)} g entered ${num(delay ?? 0, 0)} min later`);
+  } else if (entered !== undefined && entered !== grams)
+    parts.push(`entered as ${num(entered, 1)} g`);
+  if (kind === 'carb_entry' && delay !== undefined) parts.push(`${num(delay, 0)} min after eating`);
   const units = n('units');
   if (units !== undefined) parts.push(`${num(units)} U`);
   const fault = params['fault'];

@@ -14,10 +14,13 @@ export interface PhantomEvent {
   at: number;
   params: Record<string, number | string>;
   announced: boolean;
-  source: 'user' | 'random';
+  /** A button or API call, the body by itself, or the daily-life plan. */
+  source: 'user' | 'random' | 'life';
   applied: boolean;
   modelId?: string;
   nightscoutId?: string;
+  /** The eventType it went to Nightscout as. */
+  nightscoutType?: string;
   nightscoutError?: string;
 }
 
@@ -151,10 +154,74 @@ export interface ModelSettings {
   sensorSd: number;
 }
 
+export interface LifeMeal {
+  time: string;
+  grams: number;
+}
+
+/** The daily-life mode's settings (docs/api.md, Daily life). */
+export interface LifeSettings {
+  enabled: boolean;
+  wake: string;
+  bed: string;
+  weekendLater: number;
+  breakfast: LifeMeal;
+  lunch: LifeMeal;
+  dinner: LifeMeal;
+  timeSpread: number;
+  sizeSpread: number;
+  snacksPerDay: number;
+  exercisePerWeek: number;
+  missedRate: number;
+  lateRate: number;
+  misjudgeRate: number;
+  hiddenSnackRate: number;
+  stressDayRate: number;
+  illnessRate: number;
+  notes: boolean;
+}
+
 export interface Settings {
   simulation: { running: boolean; seed: number };
   nightscout: { upload: boolean; readBack: boolean; deviceName: string };
   model: ModelSettings;
+  life: LifeSettings;
+}
+
+/** One step of a day's plan, from GET /api/life. */
+export interface LifeStepView {
+  id: string;
+  at: number;
+  kind: 'wake' | 'sleep' | 'eat' | 'entry' | 'exercise' | 'stress' | 'illness';
+  label: string;
+  status: 'planned' | 'done' | 'skipped' | 'cancelled';
+  reason?: string;
+  eventId?: string;
+  meal?: string;
+  grams?: number;
+  type?: string;
+  entry?: 'on-time' | 'late' | 'never';
+  entered?: number;
+  delay?: number;
+  activity?: string;
+  minutes?: number;
+  intensity?: string;
+  hours?: number;
+  severity?: number;
+}
+
+export interface LifeDayView {
+  date: string;
+  weekend: boolean;
+  steps: LifeStepView[];
+}
+
+export interface LifeView {
+  enabled: boolean;
+  now: number;
+  today: LifeDayView | null;
+  /** Yesterday's plan, while a step of it (a bedtime after midnight) is still to come. */
+  earlier: LifeDayView[];
 }
 
 export type ParamSpec =
@@ -304,6 +371,7 @@ export const api = {
   seedStatus: () => call<SeedStatus>('GET', '/api/nightscout/seed/status'),
   seedRemove: () => call<{ removed?: number }>('DELETE', '/api/nightscout/seed'),
   actions: () => call<ActionSpec[]>('GET', '/api/actions'),
+  life: () => call<LifeView>('GET', '/api/life'),
   act: (kind: string, params: Record<string, number | string>) =>
     call<PhantomEvent>('POST', `/api/actions/${encodeURIComponent(kind)}`, { params }),
   start: () => call<Settings>('POST', '/api/simulation/start'),
