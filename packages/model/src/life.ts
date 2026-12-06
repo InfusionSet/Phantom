@@ -93,7 +93,7 @@ interface StepBase {
   id: string;
   /** Local minutes from the day's midnight. */
   minute: number;
-  /** What a person would call it: "Breakfast", "Run", "Woke up". */
+  /** What a person would call it: "Breakfast", "Run", "Wake-up". */
   label: string;
 }
 
@@ -424,12 +424,12 @@ export function planDay(seed: number, day: number, opts: LifeOptions = DEFAULT_L
   }
 
   const steps: LifeStep[] = [
-    { id: '', kind: 'wake', label: 'Woke up', minute: wake },
+    { id: '', kind: 'wake', label: 'Wake-up', minute: wake },
     ...meals,
     ...snacks,
     ...exercises,
     ...others,
-    { id: '', kind: 'sleep', label: 'Went to bed', minute: bed },
+    { id: '', kind: 'sleep', label: 'Bedtime', minute: bed },
   ];
   // Every step gets its id in time order (a stable sort keeps ties in the order above); a late
   // carb entry follows, numbered after them and pointing at its meal.

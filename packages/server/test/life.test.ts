@@ -207,8 +207,8 @@ describe('daily-life treatments for Nightscout', () => {
 
   it('writes waking, bed, stress and illness as Notes, and only with notes on', () => {
     const steps: LifeStep[] = [
-      { id: '4', kind: 'wake', label: 'Woke up', minute: 420 },
-      { id: '5', kind: 'sleep', label: 'Went to bed', minute: 1380 },
+      { id: '4', kind: 'wake', label: 'Wake-up', minute: 420 },
+      { id: '5', kind: 'sleep', label: 'Bedtime', minute: 1380 },
       {
         id: '6',
         kind: 'stress',
@@ -303,7 +303,7 @@ describe('the daily-life mode in the engine', () => {
     for (const a of sim.applied) expect(a.at).toBe(a.event.at);
     expect(events.some((e) => e.kind === 'carb_entry')).toBe(true);
     // Monday's bedtime is after midnight, carried out from Monday's plan
-    expect(events.at(-1)?.label).toBe('Went to bed');
+    expect(events.at(-1)?.label).toBe('Bedtime');
     expect(events.at(-1)?.at).toBeGreaterThan(MONDAY + 24 * 60 * MIN);
 
     const treatments = ns.docs('treatments');
