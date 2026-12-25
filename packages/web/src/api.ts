@@ -143,6 +143,7 @@ export interface ModelSettings {
   isf: number;
   cr: number;
   insulin: string;
+  doseEffects: boolean;
   level: string;
   drift: number | null;
   chaos: number | null;

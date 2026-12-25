@@ -314,6 +314,7 @@ const SHORT: Record<string, string> = {
   activity: 'Walk',
   cycle: 'Cycle',
   dawn: 'Dawn rise',
+  digestion: 'Digestion',
   egp: 'Liver output',
   sensitivity: 'Sensitivity',
 };

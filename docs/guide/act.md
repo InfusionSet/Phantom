@@ -165,6 +165,7 @@ Direct dials on the body, for anything the lists above do not cover.
 | --- | --- |
 | **Insulin sensitivity** | How well insulin works, as a per cent of normal: 70 is resistant (the same dose does 30 % less), 150 is sensitive. For a heavy dinner that needs more insulin, a hot day. With how long, and how long it eases in and out. |
 | **Liver glucose output** | How much glucose the liver releases, as a per cent of normal. Above 100 pushes glucose up (stress hormones, some medicines); below 100 pulls it down (alcohol). |
+| **Digestion** | How fast food reaches the blood, as a per cent of normal: 25 is a slow stomach, 0 stops it. For gastroparesis or a stomach illness. Carbs eaten meanwhile wait and arrive when it ends, so a loop that was told about a meal has given its insulin long before the food comes. |
 
 These stack on top of whatever else is going on: the meters on Watch show the result.
 

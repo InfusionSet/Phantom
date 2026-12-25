@@ -95,7 +95,7 @@ change; an unknown key or a wrong type is refused rather than ignored.
   "model": {
     "preset": "adult-average",
     "weight": 70, "basal": 0.8, "isf": 50, "cr": 10,
-    "insulin": "rapid",
+    "insulin": "rapid", "doseEffects": false,
     "level": "realistic", "drift": null, "chaos": null, "pattern": "draw",
     "sources": {},
     "deterministic": false,
@@ -122,10 +122,15 @@ change; an unknown key or a wrong type is refused rather than ignored.
 - `nightscout.upload`: send CGM readings to Nightscout.
 - `nightscout.readBack`: read treatments, device status and the profile back from Nightscout.
 - `nightscout.deviceName`: the `device` field on uploaded readings.
-- `model.preset`: `adult-average`, `adult-sensitive`, `adult-resistant`, `teen`, `child`, or
+- `model.preset`: `adult-average`, `adult-sensitive`, `adult-resistant`, `adult-high-dose`, `teen`, `child`, or
   `custom` to use `weight` (kg), `basal` (U/h), `isf` (mg/dL per U) and `cr` (g per U). Phantom fits
   the patient's body to those numbers. `insulin` is `rapid`, `faster-aspart` or
   `ultra-rapid-lispro`. Changing the patient or its insulin starts it over.
+- `model.doseEffects`: `true` makes a large dose absorb more slowly than a small one, gives the two
+  faster insulins their earlier start, and puts a ceiling on how fast a large meal is absorbed
+  ([model spec §5.5](model.md#55-dose-size-absorption-that-slows-with-the-depot-opt-in), §5.6, §6.4).
+  `false`, the default, is the published model: every dose and every meal has the same shape
+  whatever its size. Changing it starts the patient over.
 - `model.level`: how much the body varies by itself: `off` (the patient matches its profile
   exactly), `low`, `realistic`, `high`. `drift` (0–2) and `chaos` (0–10) override the level's two
   strengths; `null` keeps the level's.
@@ -188,6 +193,7 @@ event then carries `nightscoutId`, or `nightscoutError` if Nightscout refused it
 | `exercise` | Glucose falls during it and for hours after. | `minutes`, `severity` (optional), `intensity` moderate / hard |
 | `sensitivity` | Multiply insulin sensitivity for a time. | `factor` 0.2–5, `minutes`, `ramp` |
 | `egp` | Multiply the liver's output for a time. | `factor` 0.3–3, `minutes`, `ramp` |
+| `digestion` | Slow the stomach for a time, or stop it; food eaten meanwhile waits. | `factor` 0–1, `minutes`, `ramp` |
 | `cycle` | A shift in sensitivity for days. | `days` 1–14, `factor` 0.5–1.2 |
 | `dawn` | Set tonight's dawn dip (03:00–08:00). | `depth` 0–0.6 |
 | `weak_site` | Part of the delivered insulin does not arrive. | `hours`, `severity` (optional) |
@@ -298,7 +304,7 @@ These are shorter doors onto the same actions and settings.
 | --- | --- |
 | `GET /api/patient` | The patient settings, the presets, the fitted body parameters, any fit warnings, and when this patient started. |
 | `POST /api/patient/preset?name=teen` | Switch to a preset patient. |
-| `POST /api/patient/fit` | Body `{"weightKg", "basalUh", "isf", "cr", "insulin"}`: fit a patient to those numbers and show it, changing nothing. |
+| `POST /api/patient/fit` | Body `{"weightKg", "basalUh", "isf", "cr", "insulin"}`, and `"doseEffects": true` if wanted: fit a patient to those numbers and show it, changing nothing. |
 | `POST /api/patient` | The same body: switch to that custom patient. |
 | `POST /api/carbs?grams=40&type=mixed` | Unannounced carbs. |
 | `POST /api/meal?grams=40` | Announced carbs. |
@@ -309,6 +315,7 @@ These are shorter doors onto the same actions and settings.
 | `POST /api/insulin/basal?rate=0.8` | Set the hand basal; 409 while insulin comes from the loop. |
 | `POST /api/sensitivity?factor=0.7&minutes=240` | Multiply insulin sensitivity for a time. |
 | `POST /api/egp?factor=1.5&minutes=120` | Multiply liver output for a time. |
+| `POST /api/digestion?factor=0.25&minutes=240` | Slow digestion for a time; `factor=0` stops it. |
 
 ## The body's own variability
 

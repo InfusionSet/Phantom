@@ -63,6 +63,8 @@ interface SeedJob {
   state: 'running' | 'done' | 'error';
   seed: number;
   patient: PresetName;
+  /** The model setting `doseEffects` when the plan was made; absent in older saved plans (off). */
+  doseEffects?: boolean;
   days: number;
   /** Times of the first and last seeded readings, ms since epoch. */
   from: number;
@@ -93,7 +95,7 @@ export interface SeedOptions {
   timeZone: string;
   password: string | undefined;
   /** The seed and patient of the running simulation, so each Phantom seeds its own history. */
-  source: () => { seed: number; preset: string };
+  source: () => { seed: number; preset: string; doseEffects?: boolean };
   /** Readings per call; default 288, a day. */
   batchSize?: number;
   /** Wait between calls, ms; default 2000. */
@@ -268,12 +270,14 @@ export class SeedService {
     const src = this.opts.source();
     const patient: PresetName = isPresetName(src.preset) ? src.preset : 'adult-average';
     const seed = src.seed;
+    const doseEffects = src.doseEffects === true;
     const old = this.job;
     if (
       old?.state === 'error' &&
       old.days === days &&
       old.seed === seed &&
       old.patient === patient &&
+      (old.doseEffects === true) === doseEffects &&
       old.to === to
     ) {
       // The same plan stopped part-way: carry on from where it got to.
@@ -284,13 +288,14 @@ export class SeedService {
       this.loop = this.run();
       return this.status();
     }
-    const entries = this.build(seed, patient, days, from);
+    const entries = this.build(seed, patient, days, from, doseEffects);
     this.entries = entries.list;
     this.job = {
       version: 1,
       state: 'running',
       seed,
       patient,
+      ...(doseEffects ? { doseEffects } : {}),
       days,
       from,
       to,
@@ -332,6 +337,7 @@ export class SeedService {
     patient: PresetName,
     days: number,
     from: number,
+    doseEffects: boolean,
   ): { list: SeedEntry[]; stats: HistoryStats } {
     const tz = this.opts.timeZone;
     const offsets = new Map<number, number>();
@@ -353,6 +359,7 @@ export class SeedService {
       seed,
       days,
       patient,
+      doseEffects,
       minuteOfDay: (m) => local(from + m * MIN),
       startWeekday: weekday,
     });
@@ -407,7 +414,13 @@ export class SeedService {
     if (client === undefined || job === undefined) return;
     this.stopRequested = false;
     try {
-      this.entries ??= this.build(job.seed, job.patient, job.days, job.from).list;
+      this.entries ??= this.build(
+        job.seed,
+        job.patient,
+        job.days,
+        job.from,
+        job.doseEffects === true,
+      ).list;
       const entries = this.entries;
       job.total = entries.length;
       let failures = 0;

@@ -8,7 +8,7 @@
  */
 import { CURVES, type CurveName } from './curves.js';
 import { compensatedSum } from './num.js';
-import { clearance, steadyState, type Patient } from './patient.js';
+import { clearance, depotSlowing, steadyDepots, steadyState, type Patient } from './patient.js';
 import { G_REF, MGDL_PER_MMOLL, MMOL_PER_G } from './units.js';
 
 /** One absorption channel of a meal: its share of the carbs, its tmaxG (min) and its delay (min). */
@@ -75,6 +75,8 @@ export interface SimSnapshot {
   tmaxMult: number;
   z: number;
   gm: number;
+  /** Absent in snapshots written before the digestion modifier existed: 1. */
+  gutMult?: number;
 }
 
 /** State indices: q1, q2, s1, s2, i, x1, x2, x3, c; then (d1, d2) per meal channel. */
@@ -110,6 +112,8 @@ export class Sim {
   fEx = 0.0;
   absorb = 1.0;
   tmaxMult = 1.0;
+  /** Multiplies the gut's transfer rates: 1 normal, 0 digestion stopped (spec §7.1). */
+  gutMult = 1.0;
   /** Counter-regulation state. */
   z = 0.0;
   /** Mirror core glucose, mmol/L. */
@@ -137,7 +141,11 @@ export class Sim {
     const x2 = p.ks * p.sid * iSs;
     const x3 = p.ks * p.sie * iSs;
     const q1 = g * p.vg;
-    this.y = [q1, (x1 * q1) / (p.k12 + x2), rate * p.tmaxI, rate * p.tmaxI, iSs, x1, x2, x3, g];
+    const [s1, s2] =
+      (p.depotSlow ?? 0) > 0 || (p.fastFraction ?? 0) > 0
+        ? steadyDepots(p, rate)
+        : [rate * p.tmaxI, rate * p.tmaxI];
+    this.y = [q1, (x1 * q1) / (p.k12 + x2), s1, s2, iSs, x1, x2, x3, g];
     this.gm = g;
   }
 
@@ -200,11 +208,21 @@ export class Sim {
       ug += d2 / tmaxG;
     }
     ug /= p.weight;
+    // Digestion slowed or stopped (§7.1), and the ceiling on gut flux (§6.4): both stretch
+    // every channel's absorption time by the same factor, so no carbohydrate is lost.
+    let gut = this.gutMult;
+    const ceil = p.ugCeil ?? 0;
+    if (ceil > 0 && ug * gut > ceil) gut = ceil / ug;
+    if (gut !== 1.0) {
+      for (let j = 0; j < dgut.length; j++) dgut[j] = (dgut[j] ?? 0) * gut;
+      ug *= gut;
+    }
     const f01c = g >= 4.5 ? p.f01 : (p.f01 * g) / 4.5;
     const fr = g >= p.renalThreshold ? p.renalRate * (g - p.renalThreshold) * p.vg : 0.0;
-    const tm = p.tmaxI * this.tmaxMult;
-    const ds1 = u - s1 / tm;
-    const ds2 = (s1 - s2) / tm;
+    const tm = p.tmaxI * this.tmaxMult * depotSlowing(p, (s1 + s2) / 1000.0);
+    const fast = p.fastFraction ?? 0;
+    const ds1 = fast > 0 ? u * (1 - fast) - s1 / tm : u - s1 / tm;
+    const ds2 = fast > 0 ? u * fast + (s1 - s2) / tm : (s1 - s2) / tm;
     const di = s2 / tm / (p.vi * p.weight) - p.ke * i;
     const dx1 = p.ka1 * (p.ks * p.sit * i - x1);
     const dx2 = p.ka2 * (p.ks * p.sid * i - x2);
@@ -232,7 +250,13 @@ export class Sim {
     const u = (this.basal * this.absorb * 1000) / 60.0;
     const bol = this.pendingBolus * this.absorb;
     this.pendingBolus = 0.0;
-    this.y[S1] = (this.y[S1] ?? 0) + bol * 1000.0;
+    const fast = p.fastFraction ?? 0;
+    if (fast > 0) {
+      this.y[S1] = (this.y[S1] ?? 0) + bol * 1000.0 * (1 - fast);
+      this.y[S2] = (this.y[S2] ?? 0) + bol * 1000.0 * fast;
+    } else {
+      this.y[S1] = (this.y[S1] ?? 0) + bol * 1000.0;
+    }
     let iEff: number | null = null;
     if (p.insulin !== 'compartment') {
       // a loop curve (mirror core): the effective insulin rate, mU/min
@@ -343,6 +367,7 @@ export class Sim {
       tmaxMult: this.tmaxMult,
       z: this.z,
       gm: this.gm,
+      gutMult: this.gutMult,
     };
   }
 
@@ -364,6 +389,7 @@ export class Sim {
     sim.fEx = s.fEx;
     sim.absorb = s.absorb;
     sim.tmaxMult = s.tmaxMult;
+    sim.gutMult = s.gutMult ?? 1.0;
     sim.z = s.z;
     sim.gm = s.gm;
     return sim;

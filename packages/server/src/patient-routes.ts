@@ -4,7 +4,15 @@
  * as the buttons (POST /api/actions/:kind), and the variability routes change the settings.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { PRESETS, fit, fitFlags, isPresetName, INSULINS, type InsulinType } from '@phantom/model';
+import {
+  PRESETS,
+  fit,
+  fitFlags,
+  insulinParameters,
+  isPresetName,
+  INSULINS,
+  type InsulinType,
+} from '@phantom/model';
 import { ActionError } from './actions.js';
 import type { Engine } from './engine.js';
 import { PatientSimulation } from './patient.js';
@@ -89,12 +97,13 @@ export function registerPatientRoutes(app: FastifyInstance, engine: Engine): voi
       isf: n('isf', 5, 500),
       cr: n('cr', 1, 100),
       insulin: insulin as InsulinType,
+      doseEffects: b['doseEffects'] === true,
     };
   };
 
   app.post('/api/patient/fit', (req) => {
     const c = clinical(req.body);
-    const p = fit(c, { over: { tmaxI: INSULINS[c.insulin] } });
+    const p = fit(c, { over: insulinParameters(c.insulin, c.doseEffects) });
     return { target: c, parameters: p, flags: fitFlags(p) };
   });
 
@@ -149,6 +158,9 @@ export function registerPatientRoutes(app: FastifyInstance, engine: Engine): voi
     act(reply, 'sensitivity', req.query),
   );
   app.post<{ Querystring: Query }>('/api/egp', (req, reply) => act(reply, 'egp', req.query));
+  app.post<{ Querystring: Query }>('/api/digestion', (req, reply) =>
+    act(reply, 'digestion', req.query),
+  );
 
   // ---- §5.4 the body's own variability
 

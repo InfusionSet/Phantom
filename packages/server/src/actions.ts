@@ -253,6 +253,19 @@ export const ACTIONS: readonly ActionSpec[] = [
     announced: false,
   },
   {
+    kind: 'digestion',
+    label: 'Digestion slowed or stopped',
+    group: 'body',
+    description:
+      'Slow or stop the stomach for a time, as in gastroparesis or a stomach illness. Food eaten meanwhile waits and is absorbed afterwards.',
+    params: [
+      num('factor', 'Factor', 0, 1, 0.25, 0.05),
+      num('minutes', 'Length', 5, 3 * 1440, 240, 5, 'min'),
+      num('ramp', 'Ramp in and out', 0, 240, 0, 5, 'min'),
+    ],
+    announced: false,
+  },
+  {
     kind: 'cycle',
     label: 'Hormone cycle',
     group: 'body',

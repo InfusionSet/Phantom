@@ -19,6 +19,7 @@ wrong profile.
 | Adult, average | 70 kg | 0.8 U/h | 50 mg/dL per U | 10 g per U |
 | Adult, sensitive to insulin | 60 kg | 0.45 U/h | 90 | 16 |
 | Adult, resistant to insulin | 100 kg | 1.8 U/h | 22 | 5 |
+| Adult, very resistant (large doses) | 110 kg | 3.0 U/h | 12 | 3 |
 | Teenager | 55 kg | 1.0 U/h | 40 | 8 |
 | Child | 30 kg | 0.4 U/h | 150 | 18 |
 | Custom: my own numbers | your own | | | |
@@ -34,6 +35,14 @@ implausible.
 **Insulin in the pump** is how fast the insulin acts in the patient: *Rapid* (lispro, aspart,
 glulisine), *Faster aspart* (Fiasp) or *Ultra-rapid lispro* (Lyumjev). Set AndroidAPS's insulin
 type to match, or not, as the test needs.
+
+**Large doses and large meals act slower** is off unless you tick it. A real body takes a large
+bolus in more slowly than a small one, takes a large meal in over a longer time than a small one,
+and lets the faster insulins start working sooner by more than they peak sooner. Off, every dose
+and every meal has the same shape whatever its size, which is the published model and what
+Phantom has always done. Tick it to test a pump driver or a loop with large boluses (20 units and
+up) or large meals (80 grams and up); small doses and small meals stay as they were
+([model spec §5.5](../model.md#55-dose-size-absorption-that-slows-with-the-depot-opt-in)).
 
 **Save patient** asks first, because a different patient or insulin **starts the patient over** at
 a steady glucose. The readings already in Nightscout stay there.

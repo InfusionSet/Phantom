@@ -880,6 +880,7 @@ PRESETS = {  # name: (weight kg, basal U/h, ISF mg/dL/U, CR g/U)
     "adult-average": (70, 0.80, 50, 10),
     "adult-sensitive": (60, 0.45, 90, 16),
     "adult-resistant": (100, 1.80, 22, 5),
+    "adult-high-dose": (110, 3.00, 12, 3),
     "teen": (55, 1.00, 40, 8),
     "child": (30, 0.40, 150, 18),
 }

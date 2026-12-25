@@ -478,6 +478,26 @@ export const PRESENT: Record<string, Present> = {
       toParams: (v) => asFactor(v, 'factor'),
     }),
   },
+  digestion: {
+    group: 'dials',
+    title: 'Digestion',
+    blurb: 'Slow or stop the stomach for a while',
+    intro:
+      'Food reaches the blood only as fast as the stomach passes it on. This slows it, or stops it at 0, for a while: gastroparesis, a stomach illness. Carbs eaten meanwhile wait and arrive afterwards. A loop that was told about the carbs has already given insulin for them.',
+    submit: 'Set digestion',
+    build: (spec) => ({
+      fields: [
+        percent(spec, 'factor', {
+          label: 'Digestion works at',
+          value: 25,
+          hint: 'Per cent of normal. 0 stops it.',
+        }),
+        number(spec, 'minutes', { label: 'How long' }),
+        number(spec, 'ramp', { label: 'Eases in and out over' }),
+      ],
+      toParams: (v) => asFactor(v, 'factor'),
+    }),
+  },
   egp: {
     group: 'dials',
     title: 'Liver glucose output',

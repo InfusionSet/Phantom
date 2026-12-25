@@ -271,6 +271,26 @@ describe('seeding', () => {
   });
 });
 
+describe("seeding with the model's dose effects", () => {
+  it('seeds the history of the patient as it is set', async () => {
+    const sgvs = async (doseEffects: boolean): Promise<unknown[]> => {
+      const { ns, service } = await bench();
+      const s = service({ source: () => ({ seed: 7, preset: 'adult-average', doseEffects }) });
+      await s.start(2);
+      await s.settled();
+      expect(s.status()).toMatchObject({ state: 'done', error: null });
+      return seeded(ns).map((d) => d['sgv']);
+    };
+    const { ns, service } = await bench();
+    const plain = service();
+    await plain.start(2);
+    await plain.settled();
+    const before = seeded(ns).map((d) => d['sgv']);
+    expect(await sgvs(false)).toEqual(before);
+    expect(await sgvs(true)).not.toEqual(before);
+  }, 60_000);
+});
+
 describe('the seed routes', () => {
   async function app(
     password: string | undefined,
