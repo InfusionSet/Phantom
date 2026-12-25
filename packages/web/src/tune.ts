@@ -34,6 +34,7 @@ const PRESET_NAMES: [string, string][] = [
   ['adult-average', 'Adult, average'],
   ['adult-sensitive', 'Adult, sensitive to insulin'],
   ['adult-resistant', 'Adult, resistant to insulin'],
+  ['adult-high-dose', 'Adult, very resistant (large doses)'],
   ['teen', 'Teenager'],
   ['child', 'Child'],
   ['custom', 'Custom: my own numbers'],
@@ -193,6 +194,8 @@ export class Tune {
       }),
     );
     const insulin = selectInput('t-insulin', INSULINS, m.insulin);
+    const dose = h('input', { type: 'checkbox', id: 't-dose', name: 't-dose' });
+    dose.checked = m.doseEffects;
     const sync = (): void => {
       const isCustom = preset.value === 'custom';
       custom.hidden = !isCustom;
@@ -221,6 +224,17 @@ export class Tune {
       wrap('t-insulin', 'Insulin in the pump', insulin, {
         hint: 'How fast the insulin acts in the patient.',
       }),
+      h(
+        'label',
+        { class: 'check', for: 't-dose' },
+        dose,
+        h('span', {}, 'Large doses and large meals act slower'),
+      ),
+      h(
+        'p',
+        { class: 'hint' },
+        'On: a big bolus, or a high basal rate, is absorbed later and longer than a small one, the faster insulins start sooner, and a big meal reaches the blood as a long plateau. Off: every dose and every meal acts at the same speed, as in the published model.',
+      ),
       info !== null && info.flags.length > 0
         ? h('p', { class: 'notice warn' }, `Fitting this patient: ${info.flags.join(' ')}`)
         : null,
@@ -239,7 +253,11 @@ export class Tune {
     );
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
-      const model: Record<string, unknown> = { preset: preset.value, insulin: insulin.value };
+      const model: Record<string, unknown> = {
+        preset: preset.value,
+        insulin: insulin.value,
+        doseEffects: dose.checked,
+      };
       // A preset sets the clinical numbers itself; only a custom patient sends them.
       if (preset.value === 'custom') {
         for (const k of ['weight', 'basal', 'isf', 'cr']) {
@@ -249,6 +267,7 @@ export class Tune {
       const same =
         preset.value === m.preset &&
         insulin.value === m.insulin &&
+        dose.checked === m.doseEffects &&
         (preset.value !== 'custom' ||
           (model['weight'] === m.weight &&
             model['basal'] === m.basal &&

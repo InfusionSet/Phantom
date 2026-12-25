@@ -237,6 +237,61 @@ describe('the patient', () => {
     );
     expect((sim.patientView() as { target: { weight: number } }).target.weight).toBe(30);
   });
+
+  it('holds a meal back while digestion is stopped, and lets it through afterwards', () => {
+    const fed = new PatientSimulation('UTC');
+    fed.reset(quiet, MIDNIGHT);
+    const base = readings(fed, MIDNIGHT + 5 * MIN, MIDNIGHT + HOUR).at(-1) ?? 0;
+    fed.apply(event('carbs', { grams: 40, type: 'mixed' }), MIDNIGHT + HOUR, noLoop);
+    const rise = Math.max(...readings(fed, MIDNIGHT + HOUR + 5 * MIN, MIDNIGHT + 3 * HOUR));
+    expect(rise).toBeGreaterThan(base + 60);
+
+    const sick = new PatientSimulation('UTC');
+    sick.reset(quiet, MIDNIGHT);
+    readings(sick, MIDNIGHT + 5 * MIN, MIDNIGHT + HOUR);
+    const r = sick.apply(
+      event('digestion', { factor: 0, minutes: 180, ramp: 0 }),
+      MIDNIGHT + HOUR,
+      noLoop,
+    );
+    expect(r.modelId).toBeDefined();
+    sick.apply(event('carbs', { grams: 40, type: 'mixed' }), MIDNIGHT + HOUR, noLoop);
+    const held = readings(sick, MIDNIGHT + HOUR + 5 * MIN, MIDNIGHT + 4 * HOUR);
+    expect(Math.max(...held)).toBeLessThan(base + 3);
+    const after = readings(sick, MIDNIGHT + 4 * HOUR + 5 * MIN, MIDNIGHT + 7 * HOUR);
+    expect(Math.max(...after)).toBeGreaterThan(base + 60);
+  });
+
+  it('gives the patient dose effects only when asked', () => {
+    interface View {
+      parameters: { tmaxI: number; depotSlow?: number; ugCeil?: number };
+    }
+    const plain = new PatientSimulation('UTC');
+    plain.reset(quiet, MIDNIGHT);
+    const p = (plain.patientView() as View).parameters;
+    expect(p.tmaxI).toBe(55);
+    expect(p.depotSlow ?? 0).toBe(0);
+    expect(p.ugCeil ?? 0).toBe(0);
+
+    const dosed = new PatientSimulation('UTC');
+    const on = settings({ level: 'off', deterministic: true, doseEffects: true });
+    dosed.reset(on, MIDNIGHT);
+    const d = (dosed.patientView() as View).parameters;
+    expect(d.depotSlow).toBe(1.5);
+    expect(d.ugCeil).toBe(0.035);
+    // still the same person: level on its own basal
+    const level = readings(dosed, MIDNIGHT + 5 * MIN, MIDNIGHT + 6 * HOUR);
+    for (const v of level) expect(Math.abs(v - (level[0] ?? 0))).toBeLessThan(3);
+    // and turning it on is a different patient, which starts over
+    plain.configure(on, MIDNIGHT + HOUR, noLoop);
+    expect((plain.patientView() as View).parameters.depotSlow).toBe(1.5);
+  });
+
+  it('keeps the key of a patient saved before dose effects existed', () => {
+    const sim = new PatientSimulation('UTC');
+    sim.reset(quiet, MIDNIGHT);
+    expect(sim.save().key).toBe(JSON.stringify(['adult-average', 'rapid', 42]));
+  });
 });
 
 describe('patient routes', () => {
@@ -355,4 +410,38 @@ describe('patient routes', () => {
     const bad = await app.inject({ method: 'POST', url: '/api/variability/drift?strength=9' });
     expect(bad.statusCode).toBe(400);
   });
+
+  it('fits with dose effects, saves the setting, and starts digestion by name', async () => {
+    const fit = await app.inject({
+      method: 'POST',
+      url: '/api/patient/fit',
+      payload: {
+        weightKg: 110,
+        basalUh: 3,
+        isf: 12,
+        cr: 4,
+        insulin: 'ultra-rapid-lispro',
+        doseEffects: true,
+      },
+    });
+    expect(fit.statusCode).toBe(200);
+    const fitted = fit.json<{ parameters: { fastFraction: number }; flags: string[] }>();
+    expect(fitted.parameters.fastFraction).toBe(0.2);
+    expect(fitted.flags).toEqual([]);
+    const set = await app.inject({
+      method: 'PUT',
+      url: '/api/settings',
+      payload: { model: { doseEffects: true } },
+    });
+    expect(set.statusCode).toBe(200);
+    expect(set.json<{ model: { doseEffects: boolean } }>().model.doseEffects).toBe(true);
+    const bad = await app.inject({
+      method: 'PUT',
+      url: '/api/settings',
+      payload: { model: { doseEffects: 'yes' } },
+    });
+    expect(bad.statusCode).toBe(400);
+    const slow = await app.inject({ method: 'POST', url: '/api/digestion?factor=0.2&minutes=120' });
+    expect(slow.statusCode).toBe(201);
+  }, 120_000);
 });

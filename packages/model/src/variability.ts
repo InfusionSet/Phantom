@@ -179,6 +179,7 @@ export const HAND_KINDS = [
   'site_failure',
   'site_change',
   'dawn',
+  'digestion',
 ] as const;
 export type HandKind = (typeof HAND_KINDS)[number];
 
@@ -193,9 +194,12 @@ export interface ActiveEvent {
   end: number;
   sev: number;
   source: EventSource;
-  /** sensitivity, egp, cycle: the multiplier at full effect; site_failure: the fraction still arriving. */
+  /**
+   * sensitivity, egp, cycle, digestion: the multiplier at full effect; site_failure: the fraction
+   * still arriving.
+   */
   factor?: number;
-  /** sensitivity, egp, site_failure: minutes to reach full effect (and to leave it). */
+  /** sensitivity, egp, digestion, site_failure: minutes to reach full effect (and to leave it). */
   ramp?: number;
   /** exercise: 'hard' adds the liver burst of §7.2. */
   intensity?: 'moderate' | 'hard';
@@ -266,6 +270,7 @@ export const MODIFIER_RANGES = {
   fEx: [0, 0.03],
   absorb: [0, 1],
   tmaxMult: [0.5, 2],
+  gutMult: [0, 1],
 } as const;
 
 export interface VariabilitySnapshot {
@@ -545,6 +550,8 @@ export class Variability {
   /**
    * Start an event that only happens by hand.
    * - sensitivity, egp: M_S or M_E × factor for `minutes`, in and out over `ramp` minutes;
+   * - digestion: the gut's rates × factor (0 to 1; 0 stops digestion) for `minutes`, in and out
+   *   over `ramp` minutes. Carbohydrate already eaten waits in the gut and absorbs afterwards;
    * - cycle: M_S × factor for `minutes`, in and out over 12 hours;
    * - site_failure: the absorbed fraction falls to `factor` over `ramp` minutes and stays there
    *   for `minutes` (until the set is changed);
@@ -648,6 +655,7 @@ export class Variability {
     let mE = 1.0;
     let fEx = 0.0;
     let absorb = 1.0;
+    let gut = 1.0;
     const keep: ActiveEvent[] = [];
     for (const a of this.active) {
       const { start: t0, end: t1, sev } = a;
@@ -710,6 +718,13 @@ export class Variability {
           alive = t < t1 + ramp;
           break;
         }
+        case 'digestion': {
+          const ramp = a.ramp ?? 0;
+          const e = trapezoid(t, t0, t1, ramp, ramp);
+          gut *= 1 + (clamp(a.factor ?? 1, 0, 1) - 1) * e;
+          alive = t < t1 + ramp;
+          break;
+        }
         case 'site_failure': {
           const e = trapezoid(t, t0, t1, a.ramp ?? 0, 0);
           absorb *= 1 - (1 - (a.factor ?? 0)) * e;
@@ -728,6 +743,7 @@ export class Variability {
     sim.fEx = fEx;
     sim.absorb = clamp(absorb, 0, 1);
     sim.tmaxMult = this.site;
+    sim.gutMult = clamp(gut, 0, 1);
     Object.assign(this.now, {
       mS: sim.mS,
       mE: sim.mE,

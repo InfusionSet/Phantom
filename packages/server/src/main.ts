@@ -45,7 +45,11 @@ await aaps.load();
 const seed = new SeedService(client, store, {
   timeZone: config.timeZone,
   password: config.password,
-  source: () => ({ seed: engine.settings.simulation.seed, preset: engine.settings.model.preset }),
+  source: () => ({
+    seed: engine.settings.simulation.seed,
+    preset: engine.settings.model.preset,
+    doseEffects: engine.settings.model.doseEffects,
+  }),
 });
 await seed.load();
 

@@ -11,6 +11,7 @@
  * no files.
  */
 import { fit, PRESETS, type PresetName } from './fit.js';
+import { insulinParameters } from './patient.js';
 import { Rng, streamSeed } from './rng.js';
 import { Sensor, SensorFaults } from './sensor.js';
 import { Sim, type MealType } from './sim.js';
@@ -42,6 +43,11 @@ export interface HistoryOptions {
   patient?: PresetName;
   /** The body's variability; default realistic. */
   level?: Level;
+  /**
+   * Large doses and large meals absorb more slowly (docs/model.md §5.5, §6.4); default false, the
+   * published model.
+   */
+  doseEffects?: boolean;
   /**
    * Local minute of the day (0–1439) at history minute `m` (negative for the day the body runs
    * before the history starts). Default `m mod 1440`: the history starts at local midnight. The
@@ -163,7 +169,9 @@ export function generateHistory(opts: HistoryOptions): HistoryResult {
   const tod = (m: number): number => local(m - lead);
   const startWeekday = opts.startWeekday ?? 1;
   const target = PRESETS[opts.patient ?? 'adult-average'];
-  const patient = fit(target);
+  const patient = opts.doseEffects
+    ? fit(target, { over: insulinParameters('rapid', true) })
+    : fit(target);
   const { isf, cr } = target;
   const seed = opts.seed;
   const total = lead + days * 1440;

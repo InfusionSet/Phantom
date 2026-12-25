@@ -10,6 +10,7 @@
  */
 import {
   INSULINS,
+  insulinParameters,
   PRESETS,
   Sensor,
   SensorFaults,
@@ -105,7 +106,13 @@ interface SavedState {
 function patientKey(s: Settings): string {
   const m = s.model;
   const target = m.preset === 'custom' ? [m.weight, m.basal, m.isf, m.cr] : [m.preset];
-  return JSON.stringify([...target, m.insulin, s.simulation.seed]);
+  // Dose effects are named only when on, so a patient saved before they existed keeps its key.
+  return JSON.stringify([
+    ...target,
+    m.insulin,
+    s.simulation.seed,
+    ...(m.doseEffects ? ['dose-effects'] : []),
+  ]);
 }
 
 function targetOf(s: Settings): FitTarget {
@@ -135,11 +142,11 @@ function makeSensor(seed: number, sd: number, deterministic: boolean): Sensor {
 
 const fitCache = new Map<string, { patient: Patient; flags: string[] }>();
 
-function fitted(target: FitTarget, insulin: keyof typeof INSULINS) {
-  const key = JSON.stringify([target, insulin]);
+function fitted(target: FitTarget, insulin: keyof typeof INSULINS, doseEffects: boolean) {
+  const key = JSON.stringify([target, insulin, doseEffects]);
   let hit = fitCache.get(key);
   if (hit === undefined) {
-    const patient = fit(target, { over: { tmaxI: INSULINS[insulin] } });
+    const patient = fit(target, { over: insulinParameters(insulin, doseEffects) });
     hit = { patient, flags: fitFlags(patient) };
     fitCache.set(key, hit);
   }
@@ -181,7 +188,7 @@ export class PatientSimulation implements Simulation {
     this.key = patientKey(settings);
     this.seed = settings.simulation.seed;
     this.target = targetOf(settings);
-    const f = fitted(this.target, m.insulin);
+    const f = fitted(this.target, m.insulin, m.doseEffects);
     this.patient = f.patient;
     this.flags = f.flags;
     this.basal = this.target.basal;
@@ -301,6 +308,7 @@ export class PatientSimulation implements Simulation {
         return;
       case 'sensitivity':
       case 'egp':
+      case 'digestion':
         entry.modelId = v.startHand(kind, sim, {
           factor: req('factor'),
           minutes: req('minutes'),

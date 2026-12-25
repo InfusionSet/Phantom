@@ -126,6 +126,7 @@ export const PRESETS = {
   'adult-average': { weight: 70, basal: 0.8, isf: 50, cr: 10 },
   'adult-sensitive': { weight: 60, basal: 0.45, isf: 90, cr: 16 },
   'adult-resistant': { weight: 100, basal: 1.8, isf: 22, cr: 5 },
+  'adult-high-dose': { weight: 110, basal: 3.0, isf: 12, cr: 3 },
   teen: { weight: 55, basal: 1.0, isf: 40, cr: 8 },
   child: { weight: 30, basal: 0.4, isf: 150, cr: 18 },
 } as const satisfies Record<string, FitTarget>;

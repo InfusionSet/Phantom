@@ -6,7 +6,8 @@ body's own variability (insulin resistance that moves through the day, and seede
 told about), the daily-life plan of an ordinary day (§7.7), the sensor, and the curves and statistics an
 implementation is checked against.
 
-**Status:** spec, 2026-12-04. This is the model Phantom implements, all of it, in `packages/model`. The
+**Status:** spec, 2026-12-04; the opt-in parts of §5.5, §5.6, §6.4 and the digestion event of §7.5 added 2026-12-24.
+This is the model Phantom implements, all of it, in `packages/model`. The
 TypeScript is checked against the outputs of a reference implementation: a small Python research model with no
 dependencies, written alongside this spec and kept in
 [research/reference-model/](../research/reference-model/README.md) (research tooling, not part of the app). Every number in §4.3, §4.4, §5.3, §7.6 and §9 is that implementation's
@@ -101,6 +102,9 @@ dx2/dt = ka2 · (ks·SID·I − x2)
 dx3/dt = ka3 · (ks·SIE·I − x3)
 ```
 
+A patient can ask for two more things here, both off by default: `tm` that grows with the amount of insulin in the
+depots (§5.5), and a share of each delivery that goes straight to `S2` (§5.6).
+
 Carbohydrate, per channel `c` with its own `tmaxG_c` (§6):
 
 ```
@@ -108,6 +112,9 @@ dD1_c/dt = −D1_c / tmaxG_c              a meal adds AG · mmol of that channel
 dD2_c/dt = (D1_c − D2_c) / tmaxG_c
 UG = Σ_c D2_c / tmaxG_c / W             glucose appearance, mmol/kg/min
 ```
+
+Every gut rate is multiplied by the digestion modifier `M_G` (§7.1), and a patient can ask for a ceiling on `UG`
+(§6.4); both are neutral by default.
 
 Glucose, with the effective actions `e_k = M_S · x_k`:
 
@@ -184,6 +191,9 @@ and `CR` grams raise it by `ISF`. Run V14 and V15 in §9.2.
 | `tmaxG` | gut absorption time | 40; median 40, log-SD 0.25 | by meal type (§6.2) | min | [H04], [Wil10] |
 | `τ_isf` | plasma to interstitial delay | 5–7 measured by tracer; 10.7 median in the 2010 simulator | 8, range 3–15 | min | [Bas13], [Bas15], [Wil10] |
 | `ρ`, threshold, `τ_z` | counter-regulation (§7.4) | | 0, 3.9 mmol/L, 20 min | | here |
+| `ugCeil` | ceiling on gut flux (§6.4) | 0.02–0.035, drawn per subject | 0 (none); 0.035 when wanted | mmol/kg/min | [Wil10], [Ell13] |
+| `depotSlow`, `depotHalf` | absorption slowing with depot size (§5.5) | | 0 (none); 1.5 and 60 U when wanted | none, U | [Gra22], [Gag10], [Mad13]; values fitted here |
+| `fastFraction` | share of insulin on the fast route (§5.6) | | 0 (none); 0.2 for ultra-rapid lispro when wanted | none | [Lin20], [Lyu]; value fitted here |
 
 The 2004 paper is behind a paywall and was not read directly. Its equations and all fifteen nominal values were taken
 from [Boi10] and checked against two independent open reproductions (py-mgipsim, stanpumpR); they agree.
@@ -249,10 +259,13 @@ Output of the reference implementation:
 | `adult-average` (the reference adult) | 70 kg | 0.80 U/h | 50 | 10 | 0.425 | 0.0149 | 0.173 |
 | `adult-sensitive` | 60 kg | 0.45 U/h | 90 | 16 | 0.653 | 0.0149 | 0.173 |
 | `adult-resistant` | 100 kg | 1.80 U/h | 22 | 5 | 0.254 | 0.0141 | 0.143 |
+| `adult-high-dose` | 110 kg | 3.00 U/h | 12 | 3 | 0.158 | 0.0137 | 0.146 |
 | `teen` | 55 kg | 1.00 U/h | 40 | 8 | 0.282 | 0.0159 | 0.217 |
 | `child` | 30 kg | 0.40 U/h | 150 | 18 | 0.479 | 0.0187 | 0.204 |
 
-Every preset reaches its ISF and CR exactly, inside the bounds. The reference adult has basal plasma insulin
+Every preset reaches its ISF and CR exactly, inside the bounds. `adult-high-dose` is a person who needs well
+over 100 U a day (72 U of it basal): the range in which the size of a dose changes how it is absorbed (§5.5), and in
+which a pump's largest single bolus and its reservoir become limits a driver has to handle. The reference adult has basal plasma insulin
 11.5 mU/L and, with no insulin at all, a plateau of 341 mg/dL where kidney loss balances liver output.
 
 ## 5. Insulin
@@ -270,7 +283,7 @@ peaks 7–9 minutes after `tmaxI`; the disposal and liver actions peak about 30 
 
 The `rapid` value is the published one. The other two were chosen here to move the plasma peak by the measured
 differences. One time constant cannot match both the early rise and the peak of the ultra-rapid insulins: they start
-sooner than they peak sooner. A second, fast absorption path would fix that and is left out for now (§11).
+sooner than they peak sooner. A fast absorption route fixes that; a patient can ask for it (§5.6).
 
 What the measurements say that this stage reproduces, and what it leaves out:
 
@@ -278,8 +291,9 @@ What the measurements say that this stage reproduces, and what it leaves out:
   change of basal rate acts as slowly as a bolus: after a step in rate, plasma insulin moves within 15–30 minutes,
   the effect on glucose within 30–60 minutes, and the new steady state takes several hours [Hei09]. Runs V8 and V9
   show a stopped basal doing nothing visible for an hour.
-- **Left out: dose size.** Large boluses act later and longer: lispro's peak effect comes at 112, 149 and 192 minutes
-  for 8, 30 and 90 U [Gra22].
+- **Off by default: dose size.** Large boluses act later and longer: lispro's peak effect comes at 112, 149 and 192
+  minutes for 8, 30 and 90 U [Gra22]. With the two depots as published every dose is absorbed at the same speed; a
+  patient can ask for absorption that slows with the size of the depot (§5.5).
 - **Left out here, added in §7.6:** the site. The same person's absorption varies 15–27 % from dose to dose
   [Hei02], [Fam16], and an infusion set absorbs faster as it ages: the peak effect of a bolus came at 97 minutes
   on day 1 and 79 on day 4, with the total effect unchanged [Swa09].
@@ -363,6 +377,91 @@ For display and tests the model reports its own insulin on board: `(S1 + S2 + I�
 true basal would hold there. It is not the loop's IOB, and the difference between the two is one of the things the
 app shows.
 
+### 5.5 Dose size: absorption that slows with the depot (opt-in)
+
+A large amount of insulin under the skin is absorbed more slowly than a small one: the depot's surface grows less
+than its volume. The measurements:
+
+- Lispro in obese people with type 2 diabetes at 10, 30 and 50 U: plasma peak at 56, 89 and 130 minutes, peak effect
+  at 130, 175 and 245 minutes, and a fitted absorption rate of 0.046, 0.018 and 0.018 per minute [Gag10].
+- Lispro in type 1 diabetes at 8, 30 and 90 U: peak effect at 112, 149 and 192 minutes [Gra22].
+- Aspart, 18 U as one depot against nine depots of 2 U in type 1 diabetes: peak effect at 127 against 68 minutes,
+  with the same maximum [Mad13].
+
+The model's two depots (§3.1) have one absorption time whatever they hold. With `depotSlow` set, the time grows with
+the insulin in the two depots, `D = (S1 + S2) / 1000` units:
+
+```
+tm = tmaxI × site multiplier × (1 + depotSlow · D / (D + depotHalf))
+```
+
+It is a saturating curve: at `D = depotHalf` half of the slowing is reached, and a very large depot is absorbed
+`1 + depotSlow` times slower, never more. As a depot empties it speeds up again. The basal's own depot counts, so a
+person on a high basal rate absorbs every bolus a little slower than a person on a low one: at 3 U/h it holds about
+5 U. The steady state at a constant delivery is the fixed point of `S2 = u·tm`, `S1 = (1 − fast share)·u·tm`; glucose on
+the true basal is as flat as before (§8.4).
+
+`depotSlow` is 0 by default: the published model, the golden vectors and every number elsewhere in this spec. The
+values to use when it is wanted, fitted here to the series above, are `depotSlow = 1.5`, `depotHalf = 60 U` with
+`tmaxI = 45 min` for a rapid analogue (the smaller `tmaxI` keeps an ordinary dose where it was). `packages/model`
+has them as `DOSE_DEPENDENT_INSULINS`, one set for each insulin of §5.1, and `insulinParameters(insulin, true)`
+returns the set for a fit. In the app it is the model setting `doseEffects` (the box "Large doses and large meals act
+slower" on the tuning page), which also turns on the gut ceiling of §6.4; changing it is a change of patient, so the
+patient starts again. Reference adult, one bolus on its basal of 0.8 U/h; "peak effect" is the peak
+of the glucose infusion in a clamp run on the model (plasma glucose put back to its start every minute):
+
+| Dose | Plasma peak, plain `rapid` | Plasma peak, dose-dependent | Peak effect, plain `rapid` | Peak effect, dose-dependent | Measured peak effect |
+|---|---|---|---|---|---|
+| 2 U | 63 min | 59 min | 96 min | | |
+| 8 U | 63 | 66 | 104 | 106 min | 112 [Gra22] |
+| 14 U (0.2 U/kg) | 63 | 71 | | | plasma peak 70 for aspart [Hei15] |
+| 15 U | 63 | | 113 | 123 | |
+| 30 U | 63 | 83 | 122 | 146 | 149 [Gra22]; 175 in obese type 2 [Gag10] |
+| 50 U | 63 | 92 | 129 | | 245 in obese type 2 [Gag10] |
+| 90 U | 63 | 102 | 135 | 190 | 192 [Gra22] |
+
+The plain model's peak effect already moves a little with dose (its insulin actions take longer to fill and empty at a
+large dose); the depot term adds the rest. The series in obese people with type 2 diabetes is steeper than this
+setting: blood flow in their subcutaneous fat was 64 % lower [Gag10]. For such a person raise `depotSlow` or lower
+`depotHalf`.
+
+What this does not do: a pump's boluses of a few tenths of a unit every few minutes are treated as one shared depot
+with the basal, which no clamp study has measured; and the fall in effect per unit at large doses (the body's
+response saturating) is not modelled (§11).
+
+### 5.6 The fast route of the ultra-rapid insulins (opt-in)
+
+Ultra-rapid lispro reaches half of its peak plasma level at 13 minutes against 27 for lispro, and peaks at 57 minutes
+[Lin20], [Lyu]: it starts sooner by more than it peaks sooner, which one absorption time cannot do (§5.1). With
+`fastFraction = f` set, that share of every delivery, basal and bolus, enters the second depot directly:
+
+```
+dS1/dt = (1 − f)·u − S1/tm              a bolus adds (1 − f)·1000·B to S1 and f·1000·B to S2
+dS2/dt = f·u + (S1 − S2)/tm
+```
+
+No insulin is lost and no state is added. The UVA/Padova simulator's insulin stage has the same idea, a second route
+from the first depot to plasma [Dal07]. `fastFraction` is 0 by default. The value to use for ultra-rapid lispro
+when it is wanted is 0.2, together with the dose-dependent absorption of §5.5 (`tmaxI = 45`, `depotSlow = 1.5`,
+`depotHalf = 60`). Reference adult, 14 U (0.2 U/kg):
+
+| Patient insulin | Half of peak plasma level at | Plasma peak | Share of exposure in the first 30 min |
+|---|---|---|---|
+| plain `rapid` (`tmaxI` 55) | 21 min | 63 min | 7.2 % |
+| plain `ultra-rapid-lispro` (`tmaxI` 42) | 17 | 51 | 11.2 % |
+| dose-dependent rapid (§5.5) | 23 | 71 | 6.0 % |
+| dose-dependent ultra-rapid lispro, `fastFraction` 0.2 | 11 | 57 | 11.3 % |
+| measured: lispro / ultra-rapid lispro [Lin20], [Lyu] | 27 / 13 | / 57 | |
+
+Its peak effect in the model's clamp comes at 91, 109 and 131 minutes for 7, 15 and 30 U: the later, longer action
+of larger doses that the dose-ranging studies show.
+
+Faster aspart is given a smaller share, `fastFraction = 0.12` on the same dose-dependent absorption: half of its
+peak plasma level at 16 minutes and the peak at 63 minutes for 14 U, with 9.2 % of the exposure in the first 30
+minutes, one and a half times the dose-dependent rapid analogue's. The measurement is a peak at 63 minutes and twice
+the early exposure [Hei15]; the model's early exposure is short of that, and 0.12 is chosen so that the peak stays
+where it was measured.
+
 ## 6. Carbohydrate
 
 ### 6.1 The gut
@@ -390,12 +489,43 @@ and what the loop is told are separate inputs on purpose.
 
 ### 6.3 Left out
 
-- **A ceiling on absorption.** The 2010 simulator limits gut flux to 0.02–0.035 mmol/kg/min by stretching `tmaxG`
-  [Wil10]. Here a 40 g `mixed` meal in a 70 kg adult peaks at 0.023 mmol/kg/min, so meals above about 50 g absorb
-  faster in this model than that ceiling would allow. It is the first thing to add if large meals look too sharp.
+- **A ceiling on absorption** is off by default and described in §6.4.
 - **Protein and fat as their own inputs.** They enter only through the `high-fat` type and the sensitivity events of
   §7.5. The extra insulin a high-fat meal needs (about 40 % more in [Wol13]) can be given as a sensitivity event.
 - **Alcohol** (it cuts liver output for hours): an `M_E` event does it by hand.
+
+### 6.4 A ceiling on gut absorption (opt-in)
+
+The stomach empties at a limited rate, about 1 to 4 kcal a minute [Mar13], so a large meal is a long plateau of
+glucose and not a tall spike. Without a ceiling every meal in this model has the same timing whatever its size, and
+the gut flux grows in proportion: a 121 g `mixed` meal in a 70 kg adult would pass 53 g an hour at its peak and be
+half absorbed at 67 minutes. Measured in young people with type 1 diabetes, a 121 g meal of high glycaemic load had
+a quarter, a half and three quarters of its glucose in the blood by 56, 100 and 153 minutes, and one of low
+glycaemic load by 88, 175 and 270 minutes [Ell13].
+
+The 2010 simulator limits the gut flux to a ceiling drawn between 0.02 and 0.035 mmol/kg/min, by stretching the
+absorption time while the flux would exceed it [Wil10]. With `ugCeil` set, this model does the same, for all the
+meals in the gut together:
+
+```
+UG_raw = Σ_c D2_c / tmaxG_c / W
+if UG_raw > ugCeil:   every channel's rates (both compartments) are multiplied by ugCeil / UG_raw, so UG = ugCeil
+```
+
+No carbohydrate is lost: what cannot pass now waits. `ugCeil` is 0 (no ceiling) by default. The value to use when one
+is wanted is 0.035 mmol/kg/min (`UG_CEIL`), the top of the published range, which is 26 g of glucose an hour in a
+70 kg adult and reproduces the high-glycaemic-load meal. A quarter, a half and three quarters absorbed, `mixed`
+meal, 70 kg:
+
+| Meal | No ceiling | `ugCeil` 0.035 | `ugCeil` 0.025 | Measured [Ell13] |
+|---|---|---|---|---|
+| 20 g, 40 g | 38 / 67 / 108 min | the same | the same | |
+| 75 g | 38 / 67 / 108 | 42 / 76 / 116 | 53 / 100 / 148 | |
+| 121 g | 38 / 67 / 108 | 59 / 114 / 169 | 80 / 156 / 233 | 56 / 100 / 153 (high load); 88 / 175 / 270 (low load) |
+
+The ceiling is per kilogram, so the same meal is a longer plateau in a child than in an adult. Rescue carbohydrate
+shares the ceiling with a meal already in the gut. The fit (§4.3) uses a 40 g meal, which the ceiling at 0.035 does
+not touch in an adult.
 
 ## 7. Things that change the patient
 
@@ -410,6 +540,9 @@ Everything that happens to the patient, apart from insulin and carbs, acts throu
 | `F_ex` | 0 | extra uptake that needs no insulin, mmol/kg/min | 0–0.03 |
 | absorbed fraction | 1 | share of delivered insulin that reaches the depot | 0–1 |
 | site multiplier | 1 | multiplies `tmaxI` | 0.5–2 |
+| `M_G` (digestion) | 1 | multiplies every gut rate (§3.1); 0 stops digestion | 0–1 |
+
+`M_G` is moved only by the digestion event of §7.5; nothing drawn by the variability layer touches it.
 
 Several causes can act at once: their `M_S` and `M_E` multiply, their `F_ex` add. Each cause is an **event** with a
 start, a length and a shape (step, ramp, raised cosine, exponential decay), so every one can be listed, cancelled and
@@ -474,6 +607,11 @@ With `ρ = 2`, a doubled basal settles at 58 instead of 45 mg/dL (runs V10 and V
 | Infusion site failing | absorbed fraction falls toward 0, by step or ramp | |
 | Infusion site old or inflamed | site multiplier above or below 1 | absorption is faster late in a set's life [Swa09] |
 | Pump stopped, occlusion | no insulin: handled by the delivery the model is given | runs V8, V9 |
+| Digestion slowed or stopped (`digestion`): gastroparesis, a stomach illness, vomiting | `M_G` × factor (0–1) for its length, in and out over its ramp. Food eaten meanwhile waits in the gut and is absorbed when digestion returns; nothing is lost | gastric emptying is delayed in 30–50 % of people with long-standing diabetes and sets the timing of the glucose rise [Mar13]; sizes chosen here |
+
+The digestion event is the test for a loop that doses for carbohydrate it was told about: the carbs are entered,
+the insulin is given, and the glucose does not come. It is started by hand or from a script
+(`{ "kind": "event", "type": "digestion", "factor": 0, "minutes": 240 }`), never drawn.
 
 ### 7.6 The body's own variability
 
@@ -772,6 +910,11 @@ and the correction test begin.
 | The variability layer gives the distribution of §9.3 | the bands of §9.3 | inside the band, over 28 days and 5 seeds |
 | Properties | carbs appearing equal carbs eaten × bioavailability; no state negative; more insulin never gives higher glucose in the deterministic mode; the fit reaches its targets | exact or 0.5 % |
 
+The opt-in parts (§5.5, §5.6, §6.4, the digestion event) are not in the reference implementation. They are checked
+by `packages/model/test/extensions.test.ts`: off, the model is bit for bit the one the vectors check; on, insulin and
+carbohydrate are conserved, the basal still holds glucose flat, the fit still reaches its targets, and the timings
+sit inside bands around the measurements quoted in those sections.
+
 Phantom's own `phantom-sim` command (`packages/cli`) runs a patient minute by minute and writes the run as CSV.
 
 ### 9.2 Deterministic test mode: expected curves
@@ -1005,9 +1148,19 @@ The open questions that belong to the model:
   hour-long blend between periods is chosen here.
 - **Sensor events as random draws** (a compression low, a gap) are specified in §7.6 and are not in the reference
   implementation, so they have no test vectors here.
-- **Ultra-rapid insulins** need a fast absorption path to match their early rise (§5.1).
+- **The opt-in parts are not in the reference implementation.** Dose-dependent absorption (§5.5), the fast route
+  (§5.6), the gut ceiling (§6.4) and the digestion event (§7.5) exist only in `packages/model`, so they have no
+  golden vectors; their tests check them against the published figures and against the plain model (§9.1). The app
+  offers the first three as one setting, `doseEffects`, off by default, and the digestion event as an action. A
+  history generated for a new patient (§9.3) uses the setting as it stands; no closed-loop statistics have been
+  measured with it on.
+- **Effect per unit does not fall at large doses.** In clamp studies a unit of a large dose does less than a unit of
+  a small one; the model's insulin action is linear in plasma insulin. §5.5 makes large doses later and longer, not
+  weaker.
+- **Many small pump boluses as one depot** is an assumption of §5.5 that no study has measured.
 - **Exercise** has one decay afterwards; the late second rise in need is not modelled (§7.2).
-- **Dose-size effect on absorption** and **a ceiling on gut absorption** are left out (§5.1, §6.3).
+- **Dose-size effect on absorption** and **a ceiling on gut absorption** are off by default (§5.5, §6.4); their
+  values are fitted here to a few published series, not to data from pump users.
 - **Sensor noise parameters** are those published for one sensor (Dexcom G6); other sensors differ.
 - **How the loop's own sensitivity estimate reads the patient.** The drift of §4.3 means a loop sees a higher
   sensitivity at high glucose than at normal glucose. This is physiological, and how AndroidAPS's autosens and
@@ -1085,6 +1238,7 @@ Insulin and carbohydrate:
 - **[Dav08]** Davidson PC, Hebblewhite HR, Steed RD, Bode BW. Analysis of guidelines for basal-bolus insulin dosing: basal insulin, correction factor, and carbohydrate-to-insulin ratio. Endocr Pract 2008;14(9):1095–101. doi:10.4158/EP.14.9.1095
 - **[Ell13]** Elleri D, Allen JM, Harris J, et al. Absorption patterns of meals containing complex carbohydrates in type 1 diabetes. Diabetologia 2013;56(5):1108–17. doi:10.1007/s00125-013-2852-x
 - **[Fam16]** Famulla S, Hövelmann U, Fischer A, et al. Insulin injection into lipohypertrophic tissue: blunted and more variable insulin absorption and action and impaired postprandial glucose control. Diabetes Care 2016;39(9):1486–92. doi:10.2337/dc16-0610
+- **[Gag10]** Gagnon-Auger M, du Souich P, Baillargeon JP, et al. Dose-dependent delay of the hypoglycemic effect of short-acting insulin analogs in obese subjects with type 2 diabetes: a pharmacokinetic and pharmacodynamic study. Diabetes Care 2010;33(12):2502–7. doi:10.2337/dc10-1126
 - **[Gra22]** Grant M, Heise T, Baughman R. Comparison of pharmacokinetics and pharmacodynamics of inhaled Technosphere insulin and subcutaneous insulin lispro in the treatment of type 1 diabetes mellitus. Clin Pharmacokinet 2022;61(3):413–22. doi:10.1007/s40262-021-01084-0
 - **[Hai13]** Haidar A, Elleri D, Kumareswaran K, et al. Pharmacokinetics of insulin aspart in pump-treated subjects with type 1 diabetes: reproducibility and effect of age, weight, and duration of diabetes. Diabetes Care 2013;36(10):e173–4. doi:10.2337/dc13-0485
 - **[Hei98]** Heinemann L, Weyer C, Rauhaus M, Heinrichs S, Heise T. Variability of the metabolic effect of soluble insulin and the rapid-acting insulin analog insulin aspart. Diabetes Care 1998;21(11):1910–4. doi:10.2337/diacare.21.11.1910
@@ -1095,7 +1249,9 @@ Insulin and carbohydrate:
 - **[Kin07]** King AB, Armstrong DU. A prospective evaluation of insulin dosing recommendations in patients with type 1 diabetes at near normal glucose control: bolus dosing. J Diabetes Sci Technol 2007;1(1):42–6. doi:10.1177/193229680700100107
 - **[Lin20]** Linnebjerg H, Zhang Q, LaBell E, et al. Pharmacokinetics and glucodynamics of ultra rapid lispro (URLi) versus Humalog (lispro) in younger adults and elderly patients with type 1 diabetes. Clin Pharmacokinet 2020. doi:10.1007/s40262-020-00903-0
 - **[Lyu]** Lyumjev (insulin lispro-aabc) prescribing information. DailyMed set ID c5a056e2-b568-4ca6-9ed8-79c010942d00. https://dailymed.nlm.nih.gov/dailymed/
+- **[Mad13]** Mader JK, Birngruber T, Korsatko S, et al. Enhanced absorption of insulin aspart as the result of a dispersed injection strategy tested in a randomized trial in type 1 diabetic patients. Diabetes Care 2013;36(4):780–5. doi:10.2337/dc12-1319
 - **[Man12]** Manohar C, Levine JA, Nandy DK, et al. The effect of walking on postprandial glycemic excursion in patients with type 1 diabetes and healthy people. Diabetes Care 2012;35(12):2493–9. doi:10.2337/dc11-2381
+- **[Mar13]** Marathe CS, Rayner CK, Jones KL, Horowitz M. Relationships between gastric emptying, postprandial glycemia, and incretin hormones. Diabetes Care 2013;36(5):1396–405. doi:10.2337/dc12-1609
 - **[Mat16]** Matthan NR, Ausman LM, Meng H, Tighiouart H, Lichtenstein AH. Estimating the reliability of glycemic index values and potential sources of methodological and biological variability. Am J Clin Nutr 2016;104(4):1004–13. doi:10.3945/ajcn.116.137208
 - **[Sla90]** Slama G, Traynard PY, Desplanque N, et al. The search for an optimized treatment of hypoglycemia. Carbohydrates in tablets, solution, or gel for the correction of insulin reactions. Arch Intern Med 1990;150(3):589–93.
 - **[Sma13]** Smart CE, Evans M, O'Connell SM, et al. Both dietary protein and fat increase postprandial glucose excursions in children with type 1 diabetes, and the effect is additive. Diabetes Care 2013;36(12):3897–902. doi:10.2337/dc13-1195

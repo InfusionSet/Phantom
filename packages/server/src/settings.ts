@@ -31,6 +31,12 @@ export interface ModelSettings {
   isf: number;
   cr: number;
   insulin: InsulinType;
+  /**
+   * Large doses and large meals act later and longer (model spec §5.5, §5.6, §6.4): insulin
+   * absorption that slows with the depot, the fast route of the faster insulins, and a ceiling
+   * on gut absorption. Off: the published model, every dose and meal at the same speed.
+   */
+  doseEffects: boolean;
   /** Both strengths of the body's own variability at once. */
   level: Level;
   /** Override the level's drift (0–2) or chaos (0 upward); null keeps the level's. */
@@ -114,6 +120,7 @@ export const DEFAULT_MODEL: ModelSettings = {
   isf: 50,
   cr: 10,
   insulin: 'rapid',
+  doseEffects: false,
   level: 'realistic',
   drift: null,
   chaos: null,
@@ -280,6 +287,10 @@ function patchModel(next: ModelSettings, value: Patch): void {
         break;
       case 'insulin':
         if (typeof v === 'string' && Object.hasOwn(INSULINS, v)) next.insulin = v as InsulinType;
+        else bad();
+        break;
+      case 'doseEffects':
+        if (typeof v === 'boolean') next.doseEffects = v;
         else bad();
         break;
       case 'level':
